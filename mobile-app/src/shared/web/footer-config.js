@@ -13,12 +13,12 @@ const SUPPORT_EMAIL = "tv.support.info@gmail.com";
 export const FOOTER_CONFIG = {
   contact: {
     email: SUPPORT_EMAIL,
-    website: "https://tvsites.vercel.app",
+    website: "https://www.imrantech.cyou",
   },
 
   // Paste the real page links here — nothing is invented.
   social: {
-    facebook: "https://www.facebook.com/irnahmed360",   // e.g. "https://www.facebook.com/<your-page>"
+    facebook: "https://www.facebook.com/imrantech.cyou",   // e.g. "https://www.facebook.com/<your-page>"
     youtube: "https://www.youtube.com/@techverseofficial26",    // e.g. "https://www.youtube.com/@<your-channel>"
     telegram: "https://t.me/techverseofficial26",   // e.g. "https://t.me/<your-channel>"
     whatsapp: "https://wa.me/8801957329211",
