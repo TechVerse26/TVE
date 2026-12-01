@@ -13,7 +13,7 @@ The website in the repository root is untouched (see *What changed outside `mobi
 | Student | Home (live / next exam with countdown, resume banner, notices, recent results), Exams (search + filters), Exam detail, **Exam player**, Result + mistake review, Results history, Schedule, Leaderboard, My progress, Subjects, Academic programs, Notices, Profile + edit, Settings (theme, push, password), Help Center, FAQ, About, What's new, Privacy, Terms, Credits |
 | Exam player | Rules screen, server-corrected countdown, answers lock when chosen (same rule as the website), question palette, autosave, resume after the app is closed, auto-submit at time-up, confirm-before-submit, Android Back guard, safe retry when offline |
 | Admin (phones + tablets) | Dashboard, Exams (publish / draft / cancel / registration / delete + full exam & question editor), Students (search, roll number, deactivate), Notices, Push notifications, Results by exam, Admins & roles (Super Admin), Activity log |
-| Native | Splash, launcher icon, status bar, Back button, safe areas, keyboard, push (FCM), tvexam:// links, network banner, light / dark theme |
+| Native | Native + animated splash (once per launch, reduced-motion aware), **Fingerprint Unlock** (Settings → Security & Authentication; see [docs/BIOMETRIC.md](docs/BIOMETRIC.md)), launcher icon, status bar, Back button, safe areas, keyboard, push (FCM), tvexam:// links, network banner, light / dark theme |
 | Tablet | Navigation rail, two-column layouts, side-by-side exam workspace |
 
 The exam rules (schedule status, eligibility order, scoring, shuffling, saved-attempt deadline, result document, `userStats`) are **the website's own code**: the pure modules are copied byte-for-byte from `../js` into `src/shared/web` (`npm run sync:shared`, drift-checked by `npm test`), and the exam engine is a line-for-line port that is tested against the website's engine.
@@ -57,6 +57,7 @@ Students install it once; later versions install over it as long as they are sig
 2. **Redeploy the website's API** (Vercel) once so `server/push/engine.js` includes the new Android block — required for push to show while the app is closed.
 3. **Firebase web API key restrictions:** if you restricted the key to your website domains in Google Cloud Console, also allow the app origin `https://localhost/*` (Credentials → the browser key → HTTP referrers). Otherwise sign-in fails inside the app.
 4. **Release signing key (optional):** only for a signed release APK — [docs/SIGNING.md](docs/SIGNING.md).
+5. **Fingerprint Unlock — run `npm install` once and commit the refreshed `package-lock.json`.** The biometric plugin (`@aparajita/capacitor-biometric-auth` 9.1.2, the Capacitor 7 release) was added to `package.json`, but the lock file could not be regenerated offline; until it is, `npm ci` (GitHub Actions) refuses to run. Then `npm run android:sync` applies the new `USE_BIOMETRIC` permission. Details and a phone checklist: [docs/BIOMETRIC.md](docs/BIOMETRIC.md).
 
 ## Free-tier facts (no card needed)
 * **Firebase Spark:** Firestore 50 000 reads and 20 000 writes per day, FCM unlimited. The app caches aggressively (5–10 min), uses server-side counts for the admin dashboard and never keeps unlimited listeners.
@@ -85,5 +86,5 @@ mobile-app/
   scripts/        sync-shared.mjs, android.mjs (init / sync / patch / build)
   resources/      launcher icon, adaptive icon and splash sources
   tests/          unit + parity tests, tests/e2e browser smoke test
-  docs/           SIGNING.md, ADMIN-GUIDE.md, TESTING-REPORT.md
+  docs/           SIGNING.md, ADMIN-GUIDE.md, BIOMETRIC.md (fingerprint + splash), TESTING-REPORT.md
 ```

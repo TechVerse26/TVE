@@ -164,11 +164,13 @@ test("errorText / agoBn: Bengali wording, never an empty message", () => {
   assert.equal(C.agoBn(NOW - 12 * DAY, NOW), "১২ দিন আগে");
 });
 
-test("dormant by default: nothing runs until the VAPID key is pasted", () => {
+test("dormant until a valid VAPID key is pasted (the shipped key is empty or a well-formed public key)", () => {
   const saved = { ...PUSH };
   try {
-    assert.equal(saved.vapidKey, "", "the shipped config must be empty so the site behaves exactly as before");
-    assert.equal(pushConfigured(), false);
+    // The owner has pasted the real PUBLIC key (push-config.js says that is the normal state), so the shipped config is either empty
+    // (push dormant) or exactly what the production check accepts. Anything half-valid would be a mistake and still fails here.
+    assert.ok(saved.vapidKey === "" || /^B[A-Za-z0-9_-]{59,119}$/.test(saved.vapidKey), "the shipped VAPID key must be empty or a well-formed public key");
+    assert.equal(pushConfigured(), saved.vapidKey !== "" && saved.enabled !== false, "push is on exactly when a well-formed key is shipped");
     const key = "B" + "A".repeat(86);
     PUSH.vapidKey = key;
     assert.equal(pushConfigured(), true);

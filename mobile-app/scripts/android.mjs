@@ -42,13 +42,22 @@ function versionCode() {
   return a * 10000 + b * 100 + c;
 }
 
+// USE_BIOMETRIC: Fingerprint Unlock (androidx.biometric also declares it; declaring it here keeps the manifest explicit).
+const PERMISSIONS = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.POST_NOTIFICATIONS", "android.permission.USE_BIOMETRIC"];
+const missingPermissionLines = (manifest) => PERMISSIONS.filter((p) => !manifest.includes(`"${p}"`)).map((p) => `    <uses-permission android:name="${p}" />`).join("\n");
+
 function patchManifest() {
   const f = join(android, "app", "src", "main", "AndroidManifest.xml");
   if (!existsSync(f)) return warn("AndroidManifest.xml not found — skipped manifest settings.");
   let m = read(f);
-  if (m.includes("<!-- TVE -->")) return;
-  const perms = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "android.permission.POST_NOTIFICATIONS"]
-    .filter((p) => !m.includes(`"${p}"`)).map((p) => `    <uses-permission android:name="${p}" />`).join("\n");
+  if (m.includes("<!-- TVE -->")) {
+    // Patched by an earlier run: only top up permissions that were added since (for example USE_BIOMETRIC), never duplicate anything.
+    const missing = missingPermissionLines(m);
+    if (!missing) return;
+    save(f, m.replace("<!-- TVE -->", `<!-- TVE -->\n${missing}`));
+    return log("✓ manifest: added missing permissions");
+  }
+  const perms = missingPermissionLines(m);
   m = m.replace(/<\/manifest>/, `    <!-- TVE -->\n${perms}\n</manifest>`);
   m = m.replace('android:allowBackup="true"', 'android:allowBackup="false"'); // exam answers are kept in app storage — never restore them onto another phone
   m = m.replace(/<\/application>/, `        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="tvexam_default" />\n    </application>`);

@@ -35,9 +35,10 @@ export default function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     onNotificationOpen((route) => router.push(route, "forward"));
     onForegroundPush((n) => notify(n.body ? `${n.title} — ${n.body}` : n.title, "info"));
-    let handle: { remove: () => void } | null = null;
-    CapApp.addListener("appUrlOpen", (e) => { try { const u = new URL(e.url); router.push(routeFromSiteUrl(`#/${u.host}${u.pathname}${u.search}`), "forward"); } catch { /* ignore malformed links */ } }).then((h) => { handle = h; }).catch(() => {});
-    return () => handle?.remove();
+    let handle: { remove: () => void | Promise<void> } | null = null;
+    let dead = false;                                    // cleaned up before the native listener finished registering → remove it as soon as it exists (no leaked duplicates)
+    CapApp.addListener("appUrlOpen", (e) => { try { const u = new URL(e.url); router.push(routeFromSiteUrl(`#/${u.host}${u.pathname}${u.search}`), "forward"); } catch { /* ignore malformed links */ } }).then((h) => { if (dead) void h.remove(); else handle = h; }).catch(() => {});
+    return () => { dead = true; if (handle) void handle.remove(); };
   }, [router, notify]);
 
   const items = (

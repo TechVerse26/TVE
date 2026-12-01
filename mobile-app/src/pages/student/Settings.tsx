@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { checkmarkCircle, alertCircleOutline } from "ionicons/icons";
 import { Banner, Btn, Card, Chip, Field, Head, Ico, Page, PasswordInput, Seg, useConfirm, useNotify } from "../../ui/kit";
 import { PushCard } from "./Notifications";
+import BiometricCard from "../../ui/BiometricCard";
 import { useAuth } from "../../state/auth";
 import { useTheme, type ThemeMode } from "../../state/theme";
 import { changePassword, logout, resendVerification, authMessage } from "../../core/auth";
@@ -49,6 +50,8 @@ export default function Settings() {
           {!user?.emailVerified && <Btn kind="soft" className="small" onClick={verify}>Send verification email</Btn>}
         </div></Card>
       </div><div className="stack">
+        <Head title="Security & Authentication" />
+        <BiometricCard />
         <Head title="Password" />
         {hasPassword ? (
           <Card><form className="stack" onSubmit={submitPw} noValidate>

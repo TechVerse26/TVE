@@ -77,6 +77,12 @@ export function Seg<T extends string>({ options, value, onChange }: { options: {
 export function Chips<T extends string>({ options, value, onChange }: { options: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return <div className="chips">{options.map((o) => <button key={o.id} className={o.id === value ? "on" : ""} onClick={() => onChange(o.id)}>{o.label}</button>)}</div>;
 }
+/** An on / off switch (role="switch"). The hit area is padded to at least 48 × 48 px. */
+export function Switch({ checked, onChange, label, busy = false, disabled = false }: { checked: boolean; onChange: (next: boolean) => void; label: string; busy?: boolean; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} aria-busy={busy || undefined} className={`switch ${checked ? "on" : ""} ${busy ? "busy" : ""}`} disabled={disabled || busy} onClick={() => onChange(!checked)}><i /></button>
+  );
+}
 export const SearchBox = ({ value, onChange, placeholder = "Search" }: { value: string; onChange: (v: string) => void; placeholder?: string }) => (
   <div className="search"><Ico n={searchOutline} /><input className="input" type="search" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-label={placeholder} /></div>
 );

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { IonContent, IonPage, useIonRouter } from "@ionic/react";
 import { Banner, Btn, Field, PasswordInput } from "../../ui/kit";
-import { loginWithEmail, sendPasswordReset, signupWithEmail } from "../../core/auth";
+import { loginWithEmail, sendPasswordReset, signupWithEmail, takeAuthNotice } from "../../core/auth";
 import { Reset } from "../../core/shared";
 import { SITE_URL } from "../../core/config";
 
@@ -25,6 +25,7 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice] = useState(() => takeAuthNotice());   // e.g. "Your session has expired" after a fingerprint check found the session gone
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!EMAIL_RE.test(email.trim())) return setError("Enter a valid email address.");
@@ -35,6 +36,7 @@ export function Login() {
   return (
     <AuthShell title="Tech Verse Exam" sub="Sign in to take exams, see results and track your progress.">
       <form className="stack" onSubmit={submit} noValidate>
+        {notice && !error && <Banner tone="info">{notice}</Banner>}
         {error && <Banner tone="bad">{error}</Banner>}
         <Field label="Email" htmlFor="em"><input id="em" className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" /></Field>
         <Field label="Password" htmlFor="pw"><PasswordInput id="pw" value={password} onChange={setPassword} autoComplete="current-password" placeholder="Your password" /></Field>

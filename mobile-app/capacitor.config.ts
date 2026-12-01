@@ -8,7 +8,9 @@ const config: CapacitorConfig = {
   server: { androidScheme: "https" },
   android: { allowMixedContent: false },
   plugins: {
-    SplashScreen: { launchAutoHide: false, backgroundColor: "#0A1B4D", showSpinner: false },
+    // launchAutoHide:false — the app hides the native splash itself, once the animated splash has painted (src/ui/AppSplash.tsx).
+    // launchFadeOutDuration is what Android 12+ uses for that fade (SplashScreen.hide({fadeOutDuration}) is ignored there).
+    SplashScreen: { launchAutoHide: false, launchFadeOutDuration: 250, backgroundColor: "#0A1B4D", showSpinner: false },
     StatusBar: { style: "DARK", backgroundColor: "#0A1B4D", overlaysWebView: false },
     Keyboard: { resize: "body", resizeOnFullScreen: true },
     PushNotifications: { presentationOptions: ["badge", "sound", "alert"] },

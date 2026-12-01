@@ -45,6 +45,19 @@ export function useIsTablet(): boolean {
   return t;
 }
 
+/** True when the phone asks apps to reduce motion (Android "Remove animations" / the browser setting). Follows changes live. */
+export function usePrefersReducedMotion(): boolean {
+  const q = "(prefers-reduced-motion: reduce)";
+  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(q).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const m = window.matchMedia(q); const f = () => setReduced(m.matches);
+    m.addEventListener("change", f); f();
+    return () => m.removeEventListener("change", f);
+  }, []);
+  return reduced;
+}
+
 /** While `active`, the Android back button runs `handler` instead of leaving the screen (Ionic's priority-based back-button chain). */
 export function useBackGuard(active: boolean, handler: () => void, priority = 100) {
   const ref = useRef(handler);

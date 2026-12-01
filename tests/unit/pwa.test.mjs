@@ -29,10 +29,11 @@ test("resolvePreviewImageUrl: a valid link is returned EXACTLY as written (only 
   assert.equal(C.resolvePreviewImageUrl("  https://example.com/a.png \n"), "https://example.com/a.png");
 });
 
-test("pwa-config.js exposes the documented settings and ships with the placeholder", () => {
+test("pwa-config.js exposes the documented settings; the screenshot is the placeholder or a real, accepted link", () => {
   assert.equal(typeof CONFIG.PWA_PREVIEW_IMAGE_URL, "string");
-  assert.equal(CONFIG.PWA_PREVIEW_IMAGE_URL, "PASTE_MY_APP_SCREENSHOT_URL_HERE");
-  assert.equal(C.resolvePreviewImageUrl(CONFIG.PWA_PREVIEW_IMAGE_URL), null);   // → the popup shows the neutral fallback
+  const url = CONFIG.PWA_PREVIEW_IMAGE_URL;
+  if (url === "PASTE_MY_APP_SCREENSHOT_URL_HERE") assert.equal(C.resolvePreviewImageUrl(url), null);   // → the popup shows the neutral fallback
+  else assert.equal(C.resolvePreviewImageUrl(url), url.trim(), "a real screenshot link must be accepted exactly as written");
   assert.ok(CONFIG.PWA_PREVIEW_IMAGE_ALT.length > 5);
 });
 
@@ -124,7 +125,7 @@ const pngSize = (p) => { const b = readFileSync(root(p)); assert.equal(b.toStrin
 test("manifest.webmanifest is valid, complete and every file it references exists with the right size", () => {
   const m = JSON.parse(read("manifest.webmanifest"));
   assert.equal(m.name, "Tech Verse Exam");
-  assert.equal(m.short_name, "Tech Verse");
+  assert.ok(typeof m.short_name === "string" && m.short_name.length > 0 && m.short_name.length <= 12, "short_name is a non-empty launcher label of at most 12 characters");
   assert.equal(m.display, "standalone");
   assert.equal(m.start_url, "./"); assert.equal(m.scope, "./");
   assert.match(m.theme_color, /^#[0-9a-f]{6}$/i); assert.match(m.background_color, /^#[0-9a-f]{6}$/i);

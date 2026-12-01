@@ -5,6 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { apiPost } from "./api";
 import { routeFromSiteUrl } from "./links";
+import { createRouteInbox } from "./route-inbox";
 
 const KEY_DEVICE = "tve:deviceKey";
 const KEY_TOKEN = "tve:pushToken";
@@ -13,7 +14,8 @@ export const CHANNEL_ID = "tvexam_default";
 
 export type PushState = "unsupported" | "off" | "on" | "denied" | "unconfigured";
 let listenersReady = false;
-let openHandler: ((route: string) => void) | null = null;
+// A tapped notification is kept until a screen can open it (e.g. a cold start that is still behind the fingerprint lock).
+const openInbox = createRouteInbox();
 let foregroundHandler: ((n: { title: string; body: string }) => void) | null = null;
 
 const ls = () => { try { return localStorage; } catch { return null; } };
@@ -31,7 +33,7 @@ function deviceKey(): string {
 
 export const isPushSupported = () => Capacitor.isNativePlatform();
 export function pushState(): PushState { return !isPushSupported() ? "unsupported" : ls()?.getItem(KEY_ON) === "1" ? "on" : "off"; }
-export function onNotificationOpen(fn: (route: string) => void) { openHandler = fn; }
+export function onNotificationOpen(fn: (route: string) => void) { openInbox.setHandler(fn); }
 /** A push that arrives while the app is open is shown as a small in-app banner (the system tray stays quiet for foreground apps). */
 export function onForegroundPush(fn: (n: { title: string; body: string }) => void) { foregroundHandler = fn; }
 
@@ -50,7 +52,7 @@ async function ensureListeners() {
   await PushNotifications.addListener("pushNotificationReceived", (n) => { foregroundHandler?.({ title: String(n.title || ""), body: String(n.body || "") }); });
   await PushNotifications.addListener("pushNotificationActionPerformed", (a) => {
     const data = (a.notification?.data || {}) as Record<string, string>;
-    openHandler?.(routeFromSiteUrl(data.url));
+    openInbox.deliver(routeFromSiteUrl(data.url));
   });
   try { await PushNotifications.createChannel({ id: CHANNEL_ID, name: "Tech Verse Exam", description: "Exam, result and notice alerts", importance: 4, visibility: 1 }); } catch { /* channel is optional */ }
 }

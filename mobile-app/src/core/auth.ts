@@ -9,6 +9,7 @@ import * as cache from "./cache";
 import { ensureUserDoc } from "./repo/users";
 import { clearAllSessions } from "./session";
 import { disablePushOnThisDevice } from "./push";
+import { verifySession, type SessionVerdict } from "./biometric-lock";
 
 export class AuthFailure extends Error {
   code: string;
@@ -71,6 +72,33 @@ export async function changePassword(user: User, currentPassword: string, newPas
   } catch (err: any) {
     throw new AuthFailure(err?.code || "unknown", err?.code === "auth/wrong-password" || err?.code === "auth/invalid-credential" ? "Current password is incorrect." : authMessage(err?.code || ""));
   }
+}
+
+/** Checks the signed-in person's password again with Firebase, without signing out (used by the lock screen's password fallback). */
+export async function confirmPassword(user: User, password: string): Promise<void> {
+  try { await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email || "", password)); }
+  catch (err: any) {
+    const code = err?.code || "unknown";
+    throw new AuthFailure(code, code === "auth/wrong-password" || code === "auth/invalid-credential" ? "Incorrect password." : authMessage(code));
+  }
+}
+
+/** After a fingerprint success: is Firebase's own session still good for this account? (A fingerprint never overrides this.) */
+export function checkSessionFor(uid: string): Promise<SessionVerdict> { return verifySession(uid, auth.currentUser); }
+
+// One-shot message for the sign-in screen (for example "Your session has expired").
+let pendingNotice = "";
+export const setAuthNotice = (text: string) => { pendingNotice = text; };
+export const takeAuthNotice = () => { const t = pendingNotice; pendingNotice = ""; return t; };
+
+/**
+ * The saved Firebase session is no longer valid (expired, revoked, disabled). Sign out so the person must sign in again, but keep
+ * the unsent exam answers kept on this phone — they are tied to the account and the same student can resume after signing in.
+ */
+export async function endInvalidSession() {
+  setAuthNotice("Your session has expired. Please sign in again.");
+  cache.clearAll();
+  await signOut(auth);
 }
 
 export async function logout() {

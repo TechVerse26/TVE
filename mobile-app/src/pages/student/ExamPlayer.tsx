@@ -155,9 +155,10 @@ export default function ExamPlayer() {
       else { clock.current.resume(); void syncServerTime(); }
     };
     document.addEventListener("visibilitychange", onVis);
-    let handle: { remove: () => void } | null = null;
-    CapApp.addListener("appStateChange", (s) => { if (!s.isActive) { clock.current.pause(); persist(answers, index); } else { clock.current.resume(); void syncServerTime(); } }).then((h) => { handle = h; }).catch(() => {});
-    return () => { document.removeEventListener("visibilitychange", onVis); handle?.remove(); };
+    let handle: { remove: () => void | Promise<void> } | null = null;
+    let dead = false;                                    // re-registered on every answer: never keep an old listener (and its old answers) alive
+    CapApp.addListener("appStateChange", (s) => { if (!s.isActive) { clock.current.pause(); persist(answers, index); } else { clock.current.resume(); void syncServerTime(); } }).then((h) => { if (dead) void h.remove(); else handle = h; }).catch(() => {});
+    return () => { dead = true; document.removeEventListener("visibilitychange", onVis); if (handle) void handle.remove(); };
   }, [phase, answers, index, persist]);
 
   async function askSubmit() {

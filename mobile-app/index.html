@@ -7,9 +7,23 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0A1B4D" />
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="preload" as="image" href="/logo-white.png" />
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Safety net: the native splash is held until the app hides it. If the app bundle never starts (damaged install, blocked
+      // script) don't leave the phone on the splash forever: hide it and offer a retry. main.tsx sets __TVE_BOOTED when it starts.
+      setTimeout(function () {
+        if (window.__TVE_BOOTED) return;
+        try { if (window.Capacitor && window.Capacitor.nativePromise) window.Capacitor.nativePromise("SplashScreen", "hide", {}); } catch (e) {}
+        var r = document.getElementById("root");
+        if (r && !r.firstChild) {
+          r.innerHTML = '<div style="position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center;padding:24px;background:#0A1B4D;color:#fff;font:16px system-ui,sans-serif">' +
+            '<div>Tech Verse Exam couldn\u2019t start.</div><button onclick="location.reload()" style="min-height:48px;padding:0 24px;border-radius:14px;border:1.5px solid rgba(255,255,255,.45);background:transparent;color:#fff;font:inherit;font-weight:600">Try again</button></div>';
+        }
+      }, 15000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

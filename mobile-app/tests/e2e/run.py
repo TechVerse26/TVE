@@ -1,6 +1,7 @@
 """Browser smoke test of the REAL app (student exam flow + admin exam creation) on in-memory Firebase doubles.
    node build.mjs   (needs esbuild + global react)   then   python3 run.py"""
 import json, os, socketserver, sys, threading, http.server, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, ".out"); PORT = 8777; BASE = f"http://127.0.0.1:{PORT}"
@@ -159,6 +160,11 @@ with sync_playwright() as p:
     logs = [k for k in keys if k.startswith("adminLogs/")]
     check("Audit log entry written", len(logs) >= 1 and db(page, logs[0])["action"] == "exam.create", str(logs))
     bad = [e for e in errs if "favicon" not in e]
-    check("No runtime errors in the admin session", not bad, "; ".join(bad)[:300]); ctx.close(); browser.close()
+    check("No runtime errors in the admin session", not bad, "; ".join(bad)[:300]); ctx.close()
+
+    # ---------------------------------------------------------------- start-up splash + Fingerprint Unlock (native shims, see lock_splash.py)
+    import lock_splash
+    lock_splash.run(browser, dict(BASE=BASE, SEED=SEED, user=user, check=check, db=db, body=body, ROOT=os.path.dirname(os.path.dirname(HERE))))
+    browser.close()
 
 print(f"\n{len(passed)} passed, {len(failed)} failed"); sys.exit(1 if failed else 0)
