@@ -6,7 +6,7 @@ import { createRouteInbox } from "../src/core/route-inbox";
 test("a tap that arrives before any screen exists is delivered once, when the first handler registers", () => {
   const inbox = createRouteInbox(); const seen: string[] = [];
   inbox.deliver("/exams/e1");                       // cold start, still locked: nobody is listening yet
-  assert.deepEqual(seen, []);
+  assert.deepEqual<string[]>(seen, []);
   inbox.setHandler((r) => seen.push(r));            // unlocked → the screens mount
   assert.deepEqual(seen, ["/exams/e1"]);
   inbox.setHandler((r) => seen.push(r));            // the handler is registered again (re-render): no second delivery
