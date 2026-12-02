@@ -34,7 +34,7 @@ npm test           # app rules + parity with the website's exam engine
 2. (Optional but needed for push notifications) add the secret `GOOGLE_SERVICES_JSON` — see [ANDROID-FIREBASE.md](ANDROID-FIREBASE.md).
 3. GitHub → **Actions** → **Android APK** → **Run workflow** → `debug` → wait ~10 minutes.
 4. Download the APK: the repository's main page → **Releases** (right side) → the newest entry (`build-N`) → tap `TechVerseExam-1.0.0-debug.apk` and open it on your phone (allow "install unknown apps"). No zip, and no GitHub sign-in is needed for a public repository. The same file is also kept for 30 days as an artifact of the run (**Artifacts** → `TechVerseExam-APK`, a zip).
-   All test builds are signed with one fixed public test key (`resources/android/debug.keystore`), so a newer test APK installs over the older one. If the phone still has an APK from before that key existed, uninstall it once.
+   **A newer APK installs over the older one as an update** (the student stays signed in): every build, debug or release, uses the same package name, the same signing key and a higher version code than before — the workflow checks this and tells you in the run summary. If the phone still has an APK from before this was fixed, uninstall it once; after that never again. *Profile → Settings → About this app* shows `Version · build N` so you can see which build is running. Details: [docs/SIGNING.md](docs/SIGNING.md).
 5. Signed release APK: follow [docs/SIGNING.md](docs/SIGNING.md), then run the workflow with `release`, or push a tag such as `android-v1.0.0` — the APK is attached to that GitHub Release automatically.
 
 ### B. On your own computer (Android Studio)
@@ -50,7 +50,7 @@ npm run android:open       # optional: open android/ in Android Studio and press
 ## Distribute the APK for free
 * **GitHub Releases**: every build is published automatically (a manual run as `build-N`, a pushed tag such as `android-v1.0.0` under that tag) — a download link you can share. No Play Store needed.
 * **Your website**: upload the APK to any static folder (for example `/downloads/TechVerseExam.apk` in the website repository) and link to it.
-Students install it once; later versions install over it as long as they are signed with the **same key** (keep your keystore safe).
+Students install it once; later versions install over it because every build carries the **same key** and a **higher version code** (handled automatically). Before you hand the app to many people, switch to your own private key once ([docs/SIGNING.md](docs/SIGNING.md)) and keep that keystore safe.
 
 ## What you must configure by hand
 1. **Push notifications (optional):** register the Android app `com.techverse.exam` in Firebase and add `google-services.json` — [ANDROID-FIREBASE.md](ANDROID-FIREBASE.md). Without it the app works fully; only push is off.

@@ -5,8 +5,10 @@
 //   node scripts/android.mjs build debug     → dist-apk/TechVerseExam-<version>-debug.apk   (installable test build)
 //   node scripts/android.mjs build release   → dist-apk/TechVerseExam-<version>-release.apk (needs your signing key, see docs)
 //   node scripts/android.mjs patch           re-apply the app's settings (icons, permissions, signing, version)
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+//   node scripts/android.mjs signing-info    print which key signs the APK (source=…, sha256=…) — every build uses the SAME key, so updates install over each other
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,10 +38,20 @@ function ensureProject() {
   run(npx, ["cap", "add", "android"]);
 }
 
+// Android installs an APK over an installed copy only if its versionCode is HIGHER than the installed one's. A plain counter (the GitHub run
+// number, or the 1.0.0 → 10000 formula this script used before) can restart, repeat on a re-run, or sit below an older build — and then the
+// phone answers "App not installed" until the old app is removed. So the code is the BUILD TIME in minutes since 2025-01-01 UTC: it grows with
+// every build, on every machine, for every build type, and stays far below Android's limit of 2 100 000 000 (it is ~1 000 000 in Dec 2026).
+// TVE_VERSION_CODE can force a value. The old ANDROID_VERSION_CODE (= run number) is deliberately ignored: it is what let codes go backwards.
+const VERSION_CODE_EPOCH = Date.UTC(2025, 0, 1);
 function versionCode() {
-  if (process.env.ANDROID_VERSION_CODE) return Number(process.env.ANDROID_VERSION_CODE);
-  const [a = 0, b = 0, c = 0] = String(pkg.version).split(".").map((x) => parseInt(x, 10) || 0);
-  return a * 10000 + b * 100 + c;
+  const forced = (process.env.TVE_VERSION_CODE || "").trim();
+  if (forced) {
+    const n = Number(forced);
+    if (!Number.isInteger(n) || n < 1 || n > 2100000000) die(`TVE_VERSION_CODE must be a whole number from 1 to 2100000000 (got "${forced}").`);
+    return n;
+  }
+  return Math.floor((Date.now() - VERSION_CODE_EPOCH) / 60000);
 }
 
 // USE_BIOMETRIC: Fingerprint Unlock (androidx.biometric also declares it; declaring it here keeps the manifest explicit).
@@ -67,33 +79,146 @@ function patchManifest() {
   log("✓ manifest: permissions, notification channel, tvexam:// links");
 }
 
+// ───────────────────────── signing: ONE key for every build ─────────────────────────
+// Android updates an installed app only when the new APK is signed by the SAME key. A phone that holds a debug-key build refuses a release-key
+// build (and the other way round) with "App not installed", and so does every build whose key a fresh CI runner invented on the spot.
+// So every build — debug AND release — is signed by exactly one key, picked in this order:
+//   1. your private key from the repository secrets (ANDROID_KEYSTORE_BASE64 + 3 more, see docs/SIGNING.md)
+//   2. android/keystore.properties (a build on your own computer)
+//   3. the fixed project key resources/android/debug.keystore (alias androiddebugkey, password android) — public, needs no setup
+function readProps(file) {
+  const out = {};
+  for (const raw of read(file).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#") || line.startsWith("!")) continue;
+    const i = line.search(/[=:]/);
+    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+  return out;
+}
+
+// Decides which key signs this build and puts a copy of it in destDir. `env` = Gradle must be told through environment variables.
+function resolveSigning(destDir) {
+  const e = process.env;
+  const secret = (e.ANDROID_KEYSTORE_BASE64 || "").replace(/\s+/g, "");
+  if (secret) {
+    const storePassword = e.ANDROID_KEYSTORE_PASSWORD || "";
+    const keyAlias = e.ANDROID_KEY_ALIAS || "";
+    if (!storePassword || !keyAlias) die("ANDROID_KEYSTORE_BASE64 is set, but ANDROID_KEYSTORE_PASSWORD and/or ANDROID_KEY_ALIAS is missing. Set all four signing secrets (docs/SIGNING.md) or remove them all.");
+    const file = join(destDir, "tve-signing.keystore");
+    writeFileSync(file, Buffer.from(secret, "base64"));
+    return { source: "secret", file, storePassword, keyAlias, keyPassword: e.ANDROID_KEY_PASSWORD || storePassword, env: true };
+  }
+  const propsFile = join(android, "keystore.properties");
+  if (existsSync(propsFile)) {
+    const p = readProps(propsFile);
+    if (p.storeFile) return { source: "keystore.properties", file: resolve(android, "app", p.storeFile), storePassword: p.storePassword || "", keyAlias: p.keyAlias || "", keyPassword: p.keyPassword || p.storePassword || "", env: false };
+  }
+  const bundled = join(root, "resources", "android", "debug.keystore");
+  if (!existsSync(bundled)) die("resources/android/debug.keystore is missing. It is the fixed project key that lets every new APK install over the older one — restore it from the project zip (without it each build gets a random key and the phone asks to uninstall the old app).");
+  const file = join(destDir, "tve-signing.keystore");
+  copyFileSync(bundled, file);
+  return { source: "project-test-key", file, storePassword: "android", keyAlias: "androiddebugkey", keyPassword: "android", env: true };
+}
+
+function describeSigning(s) {
+  if (s.source === "secret") return "your private key (repository secrets)";
+  if (s.source === "keystore.properties") return "your key from android/keystore.properties";
+  return "the fixed project key (public — fine for testing and for handing the APK to people you know; use your own key before wide distribution, see docs/SIGNING.md)";
+}
+
+// SHA-256 of the signing certificate, as the APK will carry it (upper-case hex, no colons). null = keytool is not installed, so it cannot be checked.
+// It also proves the password and alias are right, so a wrong secret fails now, not after ten minutes of Gradle.
+function keySha256(s) {
+  const r = spawnSync("keytool", ["-list", "-v", "-keystore", s.file, "-storepass:env", "TVE_STOREPASS", "-alias", s.keyAlias], { encoding: "utf8", shell: isWin, env: { ...process.env, TVE_STOREPASS: s.storePassword } });
+  if (r.error) return null;
+  if (r.status !== 0) {
+    const why = `${r.stderr || ""}\n${r.stdout || ""}`.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("Picked up"))[0] || `keytool exit ${r.status}`;
+    die(`The signing key (${s.source}) could not be opened — wrong password or alias? keytool said: ${why}. See docs/SIGNING.md.`);
+  }
+  const m = /SHA-?256:\s*((?:[0-9A-F]{2}:){31}[0-9A-F]{2})/i.exec(r.stdout || "");
+  return m ? m[1].replace(/:/g, "").toUpperCase() : null;
+}
+
+// Puts the chosen key into android/ and tells Gradle where it is (environment variables are inherited by the gradlew child process).
+function stageSigning() {
+  const s = resolveSigning(android);
+  keySha256(s);
+  if (s.env) Object.assign(process.env, { ANDROID_KEYSTORE_PATH: s.file, ANDROID_KEYSTORE_PASSWORD: s.storePassword, ANDROID_KEY_ALIAS: s.keyAlias, ANDROID_KEY_PASSWORD: s.keyPassword });
+  return s;
+}
+
+// `signing-info`: prints exactly two lines (source=…, sha256=…) so the workflow can compare the finished APK's certificate with the intended key.
+function signingInfo() {
+  const dir = mkdtempSync(join(tmpdir(), "tve-sign-"));
+  try {
+    const s = resolveSigning(dir);
+    const sha = keySha256(s);
+    if (!sha) console.error("keytool was not found, so the signing key fingerprint cannot be checked.");
+    console.log(`source=${s.source}`);
+    console.log(`sha256=${sha || ""}`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+const SIGN_BEGIN = "// >>> TVE-SIGNING (written by scripts/android.mjs, re-created on every run — do not edit)";
+const SIGN_END = "// <<< TVE-SIGNING";
+const SIGN_HOOK = "// TVE-SIGNING-HOOK";
+const SIGN_BLOCK = [
+  `    ${SIGN_BEGIN}`,
+  "    // One key signs EVERY build (debug and release), so a newer APK always installs over an older one.",
+  "    signingConfigs {",
+  "        tve {",
+  "            def props = new Properties()",
+  "            def propsFile = rootProject.file('keystore.properties')",
+  "            if (propsFile.exists()) { propsFile.withInputStream { props.load(it) } }",
+  "            def storePath = System.getenv('ANDROID_KEYSTORE_PATH') ?: props['storeFile']",
+  "            if (storePath) {",
+  "                storeFile file(storePath)",
+  "                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: props['storePassword']",
+  "                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: props['keyAlias']",
+  "                keyPassword System.getenv('ANDROID_KEY_PASSWORD') ?: props['keyPassword']",
+  "            }",
+  "        }",
+  "    }",
+  `    ${SIGN_END}`,
+].join("\n");
+const USE_KEY = "if (signingConfigs.tve.storeFile != null) { signingConfig signingConfigs.tve }";
+
+// Removes everything an earlier run (this version or the previous one) added for signing, so the patch can be re-applied cleanly.
+function stripSigningPatch(g) {
+  const b = g.indexOf(SIGN_BEGIN), e = g.indexOf(SIGN_END);
+  if (b >= 0 && e > b) {
+    const nl = g.indexOf("\n", e);
+    g = g.slice(0, g.lastIndexOf("\n", b) + 1) + (nl >= 0 ? g.slice(nl + 1) : "");
+  }
+  // the previous version: "// TVE-PATCH: …" followed by signingConfigs { release { … } } — remove that block, matching its braces
+  const o = g.indexOf("// TVE-PATCH:");
+  if (o >= 0) {
+    const open = g.indexOf("{", o);
+    if (open > 0) {
+      let depth = 0, k = open;
+      for (; k < g.length; k++) { if (g[k] === "{") depth++; else if (g[k] === "}" && --depth === 0) break; }
+      g = g.slice(0, g.lastIndexOf("\n", o) + 1) + g.slice(k + 1).replace(/^[ \t]*\r?\n/, "");
+    }
+  }
+  return g.split("\n").filter((l) => !l.includes(SIGN_HOOK) && !/signingConfigs\.release\.storeFile/.test(l)).join("\n");
+}
+
 function patchGradle() {
   const f = join(android, "app", "build.gradle");
   if (!existsSync(f)) return warn("app/build.gradle not found — skipped version/signing.");
-  let g = read(f);
+  let g = stripSigningPatch(read(f));
   g = g.replace(/versionCode\s+\d+/, `versionCode ${versionCode()}`).replace(/versionName\s+"[^"]*"/, `versionName "${pkg.version}"`);
-  if (!g.includes("TVE-PATCH")) {
-    const signing = `    // TVE-PATCH: release signing from keystore.properties or environment variables (never committed to git)
-    signingConfigs {
-        release {
-            def props = new Properties()
-            def propsFile = rootProject.file('keystore.properties')
-            if (propsFile.exists()) { propsFile.withInputStream { props.load(it) } }
-            def storePath = System.getenv('ANDROID_KEYSTORE_PATH') ?: props['storeFile']
-            if (storePath) {
-                storeFile file(storePath)
-                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: props['storePassword']
-                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: props['keyAlias']
-                keyPassword System.getenv('ANDROID_KEY_PASSWORD') ?: props['keyPassword']
-            }
-        }
-    }
-`;
-    if (/buildTypes\s*\{/.test(g)) g = g.replace(/(\n\s*)buildTypes\s*\{/, `\n${signing}$1buildTypes {`);
-    g = g.replace(/release\s*\{(\s*)minifyEnabled/, `release {$1if (signingConfigs.release.storeFile != null) { signingConfig signingConfigs.release }$1minifyEnabled`);
-  }
+  if (/(\n[ \t]*)buildTypes\s*\{/.test(g)) {
+    // the signing block goes before buildTypes; the debug and the release build type both use it
+    g = g.replace(/(\n[ \t]*)buildTypes\s*\{/, (_m, ws) => `\n${SIGN_BLOCK}${ws}buildTypes {${ws}    debug { ${USE_KEY} } ${SIGN_HOOK}`);
+    const at = g.search(/buildTypes\s*\{/);
+    const tail = g.slice(at);
+    if (/\brelease\s*\{/.test(tail)) g = g.slice(0, at) + tail.replace(/(\brelease\s*\{)/, `$1\n            ${USE_KEY} ${SIGN_HOOK}`);
+    else warn("app/build.gradle has no release build type — only debug builds are signed with the project key.");
+  } else warn("app/build.gradle has no buildTypes block — the signing hook was not applied (the workflow's signature check will stop the build).");
   save(f, g);
-  log(`✓ gradle: version ${pkg.version} (code ${versionCode()}) and release signing hook`);
+  log(`✓ gradle: version ${pkg.version} (code ${versionCode()}) and one signing key for debug + release builds`);
 }
 
 function patchResources() {
@@ -134,20 +259,14 @@ function patchFirebase() {
   log("✓ google-services.json installed (push notifications enabled)");
 }
 
-function patchKeystore() {
-  if (!process.env.ANDROID_KEYSTORE_BASE64) return;
-  const p = join(android, "release-keystore.jks");
-  writeFileSync(p, Buffer.from(process.env.ANDROID_KEYSTORE_BASE64, "base64"));
-  process.env.ANDROID_KEYSTORE_PATH = p;
-  log("✓ signing key restored from the secret");
-}
-
-function patch() { patchManifest(); patchGradle(); patchResources(); patchFirebase(); patchKeystore(); }
+function patch() { patchManifest(); patchGradle(); patchResources(); patchFirebase(); log(`✓ signing: every build is signed with ${describeSigning(stageSigning())}`); }
 
 function build(kind) {
   if (!["debug", "release"].includes(kind)) die('Use "build debug" or "build release".');
   if (!existsSync(android)) die('No android/ project yet. Run "npm run android:sync" first.');
-  patchKeystore();
+  const signing = stageSigning();
+  log(`▸ Signing key for this ${kind} build: ${describeSigning(signing)}`);
+  if (kind === "release" && signing.source === "project-test-key") warn("This release APK carries the shared public project key. Add your own key before you give it to many people (docs/SIGNING.md).");
   const gradlew = join(android, isWin ? "gradlew.bat" : "gradlew");
   if (!existsSync(gradlew)) die("gradlew not found inside android/ — re-run: npm run android:init");
   if (!isWin) { try { chmodSync(gradlew, 0o755); } catch { /* ignore */ } }
@@ -162,12 +281,13 @@ function build(kind) {
   const name = `TechVerseExam-${pkg.version}-${kind}${unsigned ? "-unsigned" : ""}.apk`;
   copyFileSync(join(dir, apk), join(outDir, name));
   log(`\n✓ APK ready: dist-apk/${name} (${(statSync(join(outDir, name)).size / 1048576).toFixed(1)} MB)`);
-  if (unsigned) warn("This release APK is NOT signed, so Android will refuse to install it. Create a signing key first (docs/SIGNING.md) — or use the debug APK for testing.");
+  if (unsigned) warn("This APK is NOT signed, so Android will refuse to install it (the signing hook did not apply to android/app/build.gradle). Run \"node scripts/android.mjs patch\" and build again.");
 }
 
 const [cmd, arg] = process.argv.slice(2);
 if (cmd === "init") { ensureProject(); patch(); log("\n✓ Android project is ready. Next: npm run android:debug"); }
 else if (cmd === "sync") { ensureProject(); log("▸ Copying the web build into Android (npx cap sync android)…"); run(npx, ["cap", "sync", "android"]); patch(); }
 else if (cmd === "patch") { if (!existsSync(android)) die("No android/ project yet."); patch(); }
+else if (cmd === "signing-info") signingInfo();
 else if (cmd === "build") build(arg);
-else die('Usage: node scripts/android.mjs <init | sync | patch | build debug|release>');
+else die('Usage: node scripts/android.mjs <init | sync | patch | signing-info | build debug|release>');

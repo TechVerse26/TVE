@@ -5,13 +5,22 @@
 # Every finished build is also published on the repository's Releases page, so the APK has a normal
 # download link that works on a phone (no zip to unpack, no GitHub sign-in needed for a public repository).
 # The website workflow (push-scheduler.yml) is a separate file and is not part of this build.
+#
+# NEW APK = UPDATE, NOT A SECOND APP. A phone installs a new APK over the installed one (keeping the student's login and data)
+# only when (1) the package name is the same, (2) it is signed with the SAME key and (3) its version code is HIGHER. This workflow
+# guarantees all three for every build, debug or release:
+#   • "Check the signing key"  — one key signs everything: your private key from the secrets, otherwise the fixed project key.
+#   • "Validate the APK"       — proves the finished APK really carries that key and reads its version code (build time in minutes,
+#                                so it only ever grows, see mobile-app/scripts/android.mjs).
+#   • "Will this APK update…"  — compares with the previous release and says in the log whether the phone will treat it as an update.
+# Details and the one-time exception: mobile-app/docs/SIGNING.md.
 name: Android APK
 
 on:
   workflow_dispatch:
     inputs:
       build_type:
-        description: "debug = installable test APK · release = signed APK (needs the signing secrets, see mobile-app/docs/SIGNING.md)"
+        description: "debug = installable test APK · release = APK signed with YOUR private key (needs the signing secrets, see mobile-app/docs/SIGNING.md)"
         type: choice
         options: [debug, release]
         default: debug
@@ -39,7 +48,6 @@ jobs:
         working-directory: mobile-app
     env:
       APP_ID: com.techverse.exam
-      ANDROID_VERSION_CODE: ${{ github.run_number }}
       # All optional. Nothing secret is ever written to the repository or the log.
       GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -54,14 +62,17 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "push" ]; then
             if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then TYPE=release; else TYPE=debug; echo "::warning::No signing key secret found, so this tag build is a debug APK. See mobile-app/docs/SIGNING.md to enable release builds."; fi
+            TAG="$GITHUB_REF_NAME"
           else
             TYPE="${{ inputs.build_type }}"
+            TAG="build-$GITHUB_RUN_NUMBER"
           fi
           if [ "$TYPE" = "release" ] && [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "::error::A release APK needs the signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Follow mobile-app/docs/SIGNING.md, or run this workflow with build_type = debug."
             exit 1
           fi
           echo "type=$TYPE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "::notice::GOOGLE_SERVICES_JSON secret not set — the app will build, but push notifications stay off until you add it (mobile-app/ANDROID-FIREBASE.md)."; fi
 
       - uses: actions/setup-node@v7
@@ -99,19 +110,26 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('mobile-app/package.json', 'mobile-app/package-lock.json') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      # A debug APK is signed with ~/.android/debug.keystore. A fresh runner would invent a new one every time,
-      # and Android refuses to update an app that was signed with a different key. Re-using one fixed, public
-      # test key (password "android") lets each new test APK install over the previous one.
-      # Release builds do not use it: they are signed with YOUR key from the secrets.
-      - name: Use the fixed test-signing key
+      # ONE key signs EVERY build (debug and release). A fresh runner would otherwise invent a new debug key each time, and Android
+      # refuses to update an app that was signed with a different key ("App not installed"). Order: your private key from the secrets,
+      # else the fixed project key resources/android/debug.keystore (public, password "android"). A wrong password or alias fails here,
+      # within a minute, instead of after the long Gradle build.
+      - name: Check the signing key
+        id: sign
         run: |
-          if [ -f resources/android/debug.keystore ]; then
-            mkdir -p ~/.android
-            cp resources/android/debug.keystore ~/.android/debug.keystore
-            echo "Test builds are signed with the project's fixed test key."
-          else
-            echo "::notice::resources/android/debug.keystore not found, so this test APK gets a random key. Uninstall the older app before installing it."
+          node scripts/android.mjs signing-info > "$RUNNER_TEMP/signing-info.txt"
+          cat "$RUNNER_TEMP/signing-info.txt"
+          cat "$RUNNER_TEMP/signing-info.txt" >> "$GITHUB_OUTPUT"
+          if grep -q '^source=project-test-key' "$RUNNER_TEMP/signing-info.txt"; then
+            echo "::notice::Signing every build with the fixed project key (resources/android/debug.keystore), so each new APK installs over the old one. Public key: fine for testing and for people you know. Use your own private key before wide distribution: mobile-app/docs/SIGNING.md."
           fi
+
+      # Belt and braces for the fixed project key: also make it Android's own default debug key on this runner.
+      - name: Also pin Android's default debug key
+        if: steps.sign.outputs.source == 'project-test-key'
+        run: |
+          mkdir -p ~/.android
+          cp resources/android/debug.keystore ~/.android/debug.keystore
 
       - name: Install dependencies
         run: |
@@ -128,8 +146,17 @@ jobs:
         run: npx tsc --noEmit
         continue-on-error: true
 
+      - name: Version info
+        id: ver
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # The version and the build number are baked into the app too (Profile → Settings → About this app),
+      # so after an update you can see on the phone that the NEW build is the one that is running.
       - name: Build the web app
         run: npm run build
+        env:
+          VITE_APP_VERSION: ${{ steps.ver.outputs.version }}
+          VITE_APP_BUILD: ${{ github.run_number }}
 
       - name: Create / update the Android project
         run: node scripts/android.mjs sync
@@ -138,6 +165,9 @@ jobs:
         run: node scripts/android.mjs build ${{ steps.kind.outputs.type }}
 
       - name: Validate the APK
+        id: apk
+        env:
+          EXPECTED_SIGNER: ${{ steps.sign.outputs.sha256 }}
         run: |
           set -euo pipefail
           APK=$(ls dist-apk/*.apk | head -n1)
@@ -154,6 +184,42 @@ jobs:
           grep -E "^(package|sdkVersion|targetSdkVersion|application-label):" <<< "$BADGING" || true
           "$BT/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/apksigner.txt" 2>&1 || { cat "$RUNNER_TEMP/apksigner.txt"; echo "::error::The APK is not signed."; exit 1; }
           head -n 3 "$RUNNER_TEMP/apksigner.txt"
+          # What the phone will compare with the installed app: the version code and the signing certificate.
+          PKGLINE=$(grep -m1 "^package:" <<< "$BADGING" || true)
+          CODE=$(sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p" <<< "$PKGLINE")
+          [ -n "$CODE" ] || { echo "::error::Could not read the version code from the APK."; exit 1; }
+          SIGNER=$(awk '/^Signer #1 certificate SHA-256 digest:/ {print toupper($NF); exit}' "$RUNNER_TEMP/apksigner.txt")
+          if [ -z "$SIGNER" ]; then
+            echo "::warning::Could not read the signing certificate from apksigner's output, so it was not compared with the intended key."
+          elif [ -n "$EXPECTED_SIGNER" ] && [ "$SIGNER" != "$EXPECTED_SIGNER" ]; then
+            echo "::error::The APK is signed with a different key than intended (APK ${SIGNER:0:16}…, intended ${EXPECTED_SIGNER:0:16}…). A phone would refuse to update an installed copy, so this build is stopped instead of published. The signing hook in android/app/build.gradle did not apply — check the 'Create / update the Android project' step."
+            exit 1
+          fi
+          echo "Version code $CODE · signed with SHA-256 ${SIGNER:0:16}… (the intended key)"
+          { echo "code=$CODE"; echo "signer=$SIGNER"; } >> "$GITHUB_OUTPUT"
+
+      # Tells you BEFORE anyone installs it whether a phone that has the previous release will accept this APK as an update.
+      - name: Will this APK update the previous build?
+        id: compare
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.kind.outputs.tag }}
+          CODE: ${{ steps.apk.outputs.code }}
+          SIGNER: ${{ steps.apk.outputs.signer }}
+        run: |
+          PREV=""
+          if LIST=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 10 --json tagName --jq '.[].tagName' 2>/dev/null); then
+            PREV=$(grep -vxF "$TAG" <<< "$LIST" | head -n1 || true)
+          fi
+          : > "$RUNNER_TEMP/prev-notes.md"
+          if [ -n "$PREV" ]; then gh release view "$PREV" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/prev-notes.md" 2>/dev/null || true; fi
+          node scripts/release-check.mjs compare --prev-tag "$PREV" --body-file "$RUNNER_TEMP/prev-notes.md" --code "$CODE" --signer "$SIGNER" > "$RUNNER_TEMP/verdict.txt"
+          LEVEL=$(sed -n 's/^level=//p' "$RUNNER_TEMP/verdict.txt")
+          MSG=$(sed -n 's/^message=//p' "$RUNNER_TEMP/verdict.txt")
+          if [ "$LEVEL" = "warn" ]; then echo "::warning::$MSG"; else echo "::notice::$MSG"; fi
+          echo "verdict=$MSG" >> "$GITHUB_OUTPUT"
+          echo "- Update check: $MSG" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -168,20 +234,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           KIND: ${{ steps.kind.outputs.type }}
+          TAG: ${{ steps.kind.outputs.tag }}
+          CODE: ${{ steps.apk.outputs.code }}
+          SIGNER: ${{ steps.apk.outputs.signer }}
         run: |
           set -euo pipefail
           APK=$(ls dist-apk/*.apk | head -n1)
           VERSION=$(node -p "require('./package.json').version")
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then TAG="$GITHUB_REF_NAME"; else TAG="build-$GITHUB_RUN_NUMBER"; fi
           TITLE="Tech Verse Exam $VERSION · build $GITHUB_RUN_NUMBER ($KIND)"
+          MARKER=$(node scripts/release-check.mjs marker --code "$CODE" --signer "$SIGNER" || true)
+          [ -n "$MARKER" ] || echo "::warning::The signing record for the release notes came back empty, so the next build cannot compare itself with this one."
           NOTES=$(printf '%s\n' \
             "${KIND^} build · version $VERSION · build $GITHUB_RUN_NUMBER · commit ${GITHUB_SHA::7}" \
             "" \
-            "How to install: open this page on your phone, tap the .apk file below, and allow \"Install unknown apps\" when Android asks." \
+            "How to install or update: open this page on your phone, tap the .apk file below, and allow \"Install unknown apps\" when Android asks. If the app is already on the phone, Android offers an update and keeps the student's login and data." \
             "" \
-            "If Android says \"App not installed\" and an older copy is on the phone, uninstall the old app once, then install again.")
+            "Every build is signed with the same key and has a higher version code than the one before, so it updates the older app (signing key SHA-256 starts ${SIGNER:0:16}, version code $CODE)." \
+            "If Android still says \"App not installed\", the old copy on the phone was signed with a different key (an early test build): uninstall it once, then install this one. Later builds update normally." \
+            "" \
+            "$MARKER")
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES"
           else
             gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --latest
           fi
@@ -189,4 +263,7 @@ jobs:
             echo "### ✅ APK ready"
             echo ""
             echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+            echo ""
+            echo "- Version $VERSION · build $GITHUB_RUN_NUMBER · version code $CODE"
+            echo "- Signing key SHA-256: \`$SIGNER\`"
           } >> "$GITHUB_STEP_SUMMARY"

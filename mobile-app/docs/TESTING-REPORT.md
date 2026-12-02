@@ -1,7 +1,28 @@
 # Testing report (honest)
 
-<<<<<<< HEAD
-=======
+## Update 2026-12-02 — a new APK installs as an update (no more "uninstall first")
+**Cause.** Android replaces an installed app only if the new APK has the same package name, the **same signing key** and a **higher version code**. The build used a fixed key only for debug builds (release builds, and anything built without that step, had another key), and the version code was the GitHub run number — a plain counter that can restart, repeat on a re-run or sit below an older build. Either problem makes the phone answer "App not installed".
+
+**Fix.** One key signs **every** build (secrets → `keystore.properties` → the fixed project key), the version code is the build time in minutes (only ever grows), and the workflow proves both on every run. See [SIGNING.md](SIGNING.md). Changed: `scripts/android.mjs`, `scripts/release-check.mjs` (new), `.github/workflows/android-build.yml`, `src/core/config.ts` + `Settings.tsx` (build number next to the version), docs, tests.
+
+**Executed — real results** (Node 22, npm 10, JDK 21, Capacitor 7 — this time **with** access to the npm registry)
+| # | Check | Result |
+| --- | --- | --- |
+| 1 | `npm ci` from the committed `package-lock.json` | OK — the lock file is in sync |
+| 2 | `npm test` | **93 / 93** pass (was 75; 18 new: signing 10 · release record 8; the existing tests are unchanged) |
+| 3 | Deliberate-break check: the 10 new signing tests run against the **previous** `android.mjs` | 9 of 10 fail (the 10th, "patch twice changes nothing", is true for both) — the tests detect the old behaviour |
+| 4 | `tsc --noEmit` and `vite build` (with `VITE_APP_VERSION` / `VITE_APP_BUILD` set) | 0 errors · build OK · version and build number are in the bundle |
+| 5 | `cap add android` on the **real** Capacitor 7 template, then the new patch | debug and release build types both use the one signing config; the file parses as valid Groovy; a second run changes nothing; a project patched by the previous script version is upgraded to the same result |
+| 6 | Key handling: no secret → project key; secret (also with line breaks in the base64) → secret; `keystore.properties`; wrong password / wrong alias / missing alias | all as designed; wrong secrets fail within a second with a clear message, the password is never printed; the SHA-256 printed equals `keytool`'s |
+| 7 | A real APK (binary manifest, > 2 MB) signed with the project key by the real `apksigner` | the digest parsed by the workflow equals the key's fingerprint |
+| 8 | The workflow's shell steps (*Check the signing key*, *Validate the APK*, *Will this APK update…*, *Publish*) executed locally with a real `apksigner`, a stand-in `aapt2` and a stand-in `gh` | correct key → passes and writes `code` / `signer`; wrong key → the build stops with the explanation; the five verdicts (update · key changed · code not higher · old release without record · first build) all print; release notes and the hidden record are produced for a new release and for an existing one. This found and fixed a real bug (a symlink made `release-check.mjs` print nothing) |
+| 9 | `actionlint` + `shellcheck` on the new workflow | no new finding (only the info-level "use find instead of ls" that the original workflow already had) |
+
+**Not executed (be honest about these):** the Gradle build and the real `aapt2` (Google's and Maven's servers are not reachable from the sandbox — the next GitHub Actions run is the first real build with this change; the *Validate the APK* step will stop it with a clear message if the signing hook did not apply), **an install on a phone**, and the browser smoke tests `npm run test:e2e` (no Chromium here; none of them reads the version text that changed).
+
+**Keep in mind:** a phone that still has an APK from before this fix must uninstall it **once**. The fixed project key is public — switch to your own key once, before wide distribution ([SIGNING.md](SIGNING.md)).
+
+---
 ## Update 2026-12-01 — Fingerprint Unlock, animated splash, audit fixes
 Prepared in a sandbox with **no access to the npm registry, the Android SDK or a phone**. Everything below was executed there; what could not be is listed at the end.
 
@@ -30,7 +51,6 @@ Prepared in a sandbox with **no access to the npm registry, the Android SDK or a
 
 ---
 
->>>>>>> 8293a42 (Update mobile app and tests)
 ## Update 2026-11-26 — first real GitHub Actions run, and what was fixed
 * **Why run #7 failed:** the step `android-actions/setup-android@v3` asks `sdkmanager` to install the legacy package `tools` by default. Google has removed that package, so the step failed before the build started. (The action's own fix, v4.0.2, only changes that default.) The workflow no longer uses that action: GitHub's Ubuntu runner already contains the Android SDK, so the workflow just accepts the SDK licences and lets Gradle fetch anything missing.
 * **A second bug, found before it could bite:** the "Validate the APK" step used `unzip -l | grep -q` under `set -o pipefail`. With a large APK `grep -q` closes the pipe early, `unzip` dies with SIGPIPE and the step reports a false "classes.dex is missing" (reproduced 200 / 200 times with a 3 000-entry APK). It now reads the file list once and searches that.

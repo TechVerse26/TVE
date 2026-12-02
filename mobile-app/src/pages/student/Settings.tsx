@@ -7,7 +7,7 @@ import { useAuth } from "../../state/auth";
 import { useTheme, type ThemeMode } from "../../state/theme";
 import { changePassword, logout, resendVerification, authMessage } from "../../core/auth";
 import { sendPasswordReset } from "../../core/auth";
-import { APP_VERSION, SITE_URL } from "../../core/config";
+import { APP_BUILD, APP_VERSION, SITE_URL } from "../../core/config";
 import { clockOffsetMs, isClockSynced, isDeviceClockOff } from "../../core/clock";
 
 export default function Settings() {
@@ -66,7 +66,7 @@ export default function Settings() {
         )}
         <Head title="About this app" />
         <Card><div className="stack-s small">
-          <div className="row between"><span className="muted">Version</span><b>{APP_VERSION}</b></div>
+          <div className="row between"><span className="muted">Version</span><b>{APP_VERSION}{APP_BUILD ? ` · build ${APP_BUILD}` : ""}</b></div>
           <div className="row between"><span className="muted">Website</span><b>{SITE_URL.replace("https://", "")}</b></div>
           <div className="row between"><span className="muted">Server clock</span>{!isClockSynced() ? <Chip>Not checked</Chip> : isDeviceClockOff() ? <Chip tone="warn"><Ico n={alertCircleOutline} /> Phone clock is off by {Math.round(Math.abs(clockOffsetMs()) / 60000)} min — exams still use the correct time</Chip> : <Chip tone="ok">In sync</Chip>}</div>
         </div></Card>
