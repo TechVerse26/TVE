@@ -1,9 +1,9 @@
 {
   "name": "tech-verse-exam-mobile",
-  "version": "1.0.1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "TechVerse Exam — A complete digital learning and examination ecosystem with smart assessments, real-time results, and personalized student experiences.",
+  "description": "Tech Verse Exam \u2014 native Android app (React + TypeScript + Ionic + Capacitor). Shares the website's Firebase project.",
   "engines": {
     "node": ">=20"
   },
