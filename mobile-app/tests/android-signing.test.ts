@@ -14,6 +14,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// The version the script must write into build.gradle. Read from package.json, never typed here: a hard-coded "1.0.0" made this test
+// fail (and with it the whole Android build) the moment the app's version was bumped to 1.0.1.
+const appVersion: string = JSON.parse(readFileSync(join(app, "package.json"), "utf8")).version;
 const hasKeytool = !spawnSync("keytool", ["-help"], { encoding: "utf8" }).error;
 
 // The app/build.gradle `npx cap add android` generates (Capacitor 7, AGP 8.7) — copied from a real run.
@@ -164,7 +167,7 @@ test("version code = build time in minutes: always growing, and the old run-numb
     assert.ok(code >= lo && code <= hi, `code ${code} should be the current build minute (${lo}..${hi})`);
     assert.ok(code > 10000, "above every code an earlier script version could have produced (1.0.0 → 10000)");
     assert.ok(code < 2100000000, "below Android's limit");
-    assert.match(readFileSync(p.gradle, "utf8"), /versionName "1\.0\.0"/, "versionName still follows package.json");
+    assert.ok(readFileSync(p.gradle, "utf8").includes(`versionName "${appVersion}"`), `versionName still follows package.json (expected "${appVersion}")`);
   } finally { rmSync(p.dir, { recursive: true, force: true }); }
 });
 
