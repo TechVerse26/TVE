@@ -2,8 +2,8 @@
 // Builds the Android app from the web build. Works the same on your PC and in GitHub Actions.
 //   node scripts/android.mjs init            create the native android/ project (first time) and apply the app's settings
 //   node scripts/android.mjs sync            copy the latest web build into android/ (creates it if missing)
-//   node scripts/android.mjs build debug     → dist-apk/TechVerseExam-<version>-debug.apk   (installable test build)
-//   node scripts/android.mjs build release   → dist-apk/TechVerseExam-<version>-release.apk (needs your signing key, see docs)
+//   node scripts/android.mjs build debug     → dist-apk/Tech_Verse_Exam_Click_Me_and_install_app_version_<version>.apk   (installable test build)
+//   node scripts/android.mjs build release   → dist-apk/Tech_Verse_Exam_Click_Me_and_install_app_version_<version>.apk   (needs your signing key, see docs)
 //   node scripts/android.mjs patch           re-apply the app's settings (icons, permissions, signing, version)
 //   node scripts/android.mjs signing-info    print which key signs the APK (source=…, sha256=…) — every build uses the SAME key, so updates install over each other
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
@@ -18,6 +18,10 @@ const res = join(android, "app", "src", "main", "res");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const isWin = process.platform === "win32";
 const APP_ID = process.env.APP_ID || "com.techverse.exam";
+// The name of the finished APK file, as people see it on the Releases page and on their phone. The ONE place to rename it.
+// The app's version (mobile-app/package.json) is added at the end: <APK_FILE_NAME>_<version>.apk. The build type (debug/release) is not in the
+// file name; it is in the release title.
+const APK_FILE_NAME = "Tech_Verse_Exam_Click_Me_and_install_app_version";
 const log = (m) => console.log(m);
 const warn = (m) => console.warn(`⚠ ${m}`);
 const die = (m) => { console.error(`✗ ${m}`); process.exit(1); };
@@ -278,7 +282,7 @@ function build(kind) {
   const unsigned = apk.includes("unsigned");
   const outDir = join(root, "dist-apk");
   mkdirSync(outDir, { recursive: true });
-  const name = `TechVerseExam-${pkg.version}-${kind}${unsigned ? "-unsigned" : ""}.apk`;
+  const name = `${APK_FILE_NAME}_${pkg.version}${unsigned ? "-unsigned" : ""}.apk`; // "-unsigned" only if the signing hook failed: such a file cannot be installed
   copyFileSync(join(dir, apk), join(outDir, name));
   log(`\n✓ APK ready: dist-apk/${name} (${(statSync(join(outDir, name)).size / 1048576).toFixed(1)} MB)`);
   if (unsigned) warn("This APK is NOT signed, so Android will refuse to install it (the signing hook did not apply to android/app/build.gradle). Run \"node scripts/android.mjs patch\" and build again.");
