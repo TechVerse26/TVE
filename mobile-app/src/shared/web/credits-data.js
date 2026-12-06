@@ -52,7 +52,7 @@ export const CREDITS = {
     placeholderNote: "**Team details are still being confirmed.** The dashed cards are placeholders, not real people. Names, roles and photos will appear here once each person has confirmed them.",
     // What a placeholder card says. Not people, not facts.
     placeholder: {
-      name: "Team member name",
+      name: "Team member",
       role: "Role or contribution",
       bio: "A short biography will appear here once this person’s details are confirmed.",
       badge: "member details",
@@ -63,8 +63,8 @@ export const CREDITS = {
        bio: "Building technology-driven solutions for smarter learning, digital growth & future opportunities.Focused on innovation, leadership, and creating meaningful digital experiences.", 
        photo: "https://tvgallery.vercel.app/TVExam/Credits_member/imran_ahmed_ceo_&_founder_manager_and_director.webp", 
        links: [
-         { type: "website",  url: "https://myprojectinfo.vercel.app/" },
-         { type: "github",  url: "https://github.com/Imran-s-Project" },
+         { type: "website",  url: "https://www.imrantech.cyou" },
+         { type: "github",  url: "https://github.com/ImranAhmedProject" },
        ] 
       },   // placeholder — replace with a real person (see the top of this file)
       { name: "", role: "", bio: "", photo: "", links: [] },   // placeholder
