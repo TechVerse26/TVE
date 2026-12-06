@@ -139,6 +139,13 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
+      # The app keeps byte-for-byte copies of 17 website files (FAQ, Help, About, Credits, Privacy, Terms, schedule rules …) in
+      # mobile-app/src/shared/web/. Edit one of them on the website and forget `npm run sync:shared`, and the test below stopped the
+      # whole build ("✗ drifted: credits-data.js"). Copying them here instead means the APK always carries the website's CURRENT
+      # version and no manual step can break the build. (`npm run build` does the same copy, so the app is never stale either way.)
+      - name: Copy the website's shared files into the app
+        run: npm run sync:shared
+
       - name: Tests (app rules + parity with the website's exam engine)
         run: npm test
 
