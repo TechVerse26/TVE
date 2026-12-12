@@ -1,6 +1,6 @@
 {
   "name": "tech-verse-exam-mobile",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "description": "Tech Verse Exam \u2014 native Android app (React + TypeScript + Ionic + Capacitor). Shares the website's Firebase project.",
