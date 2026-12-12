@@ -1,0 +1,36 @@
+{
+ "comment": "Android package names: the validity rule is the same in src/core/focus/apps.ts (isPackageName) and FocusPolicy.java (isPackageName); both tests read this file. The only structural rule beyond characters: starts with a letter, no empty segment, at most 255 characters.",
+ "valid": [
+  "com.facebook.katana",
+  "android",
+  "org.x.y_z",
+  "a.b",
+  "com.example.app2",
+  "A",
+  "a_b.C1",
+  "com.example.my_app.v2",
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+ ],
+ "invalid": [
+  "",
+  "1com.x",
+  "com..x",
+  "com.x.",
+  ".com.x",
+  "com x",
+  "com/x",
+  "com.x;rm",
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "_com.x",
+  "com.x-y",
+  "com.é",
+  "com.x\n",
+  " com.x",
+  "com.x ",
+  "com.x\u0000y",
+  "..",
+  ".",
+  "a..b",
+  "9"
+ ]
+}

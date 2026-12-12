@@ -3,6 +3,7 @@ import { checkmarkCircle, alertCircleOutline } from "ionicons/icons";
 import { Banner, Btn, Card, Chip, Field, Head, Ico, Page, PasswordInput, Seg, useConfirm, useNotify } from "../../ui/kit";
 import { PushCard } from "./Notifications";
 import BiometricCard from "../../ui/BiometricCard";
+import FocusModeCard from "../../ui/focus/FocusModeCard";
 import { useAuth } from "../../state/auth";
 import { useTheme, type ThemeMode } from "../../state/theme";
 import { changePassword, logout, resendVerification, authMessage } from "../../core/auth";
@@ -44,6 +45,8 @@ export default function Settings() {
         <Seg<ThemeMode> options={[{ id: "system", label: "Automatic" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }]} value={mode} onChange={setMode} />
         <Head title="Notifications" />
         <PushCard />
+        <Head title="Study & Productivity" />
+        <FocusModeCard />
         <Head title="Account" />
         <Card><div className="stack">
           <div className="row between"><span>{user?.email}</span>{user?.emailVerified ? <Chip tone="ok"><Ico n={checkmarkCircle} /> Verified</Chip> : <Chip tone="warn">Not verified</Chip>}</div>

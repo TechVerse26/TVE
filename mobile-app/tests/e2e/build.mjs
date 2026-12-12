@@ -3,7 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = resolve(here, "..", "..");
@@ -19,7 +19,11 @@ const mock = (n) => join(site, "tests", "e2e", "mock", n);
 // every icon name the app imports from ionicons becomes a harmless string
 const icons = new Set();
 (function scan(d) { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) { if (f !== "shared") scan(p); } else if (/\.tsx?$/.test(f)) for (const m of readFileSync(p, "utf8").matchAll(/import\s*\{([^}]*)\}\s*from\s*"ionicons\/icons"/g)) m[1].split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => icons.add(x)); } })(join(app, "src"));
-const iconsShim = w("icons.js", [...icons].map((n) => `export const ${n} = "${n}";`).join("\n"));
+// The value of every icon stays its NAME (tests look at data-icon); the real drawing is looked up by that name so screenshots show real icons.
+const real = await import(pathToFileURL(join(app, "node_modules", "ionicons", "icons", "index.mjs")).href).catch(() => ({}));
+const ICON_CSS = "<style>.ionicon{fill:%23000;stroke:%23000}.ionicon-fill-none{fill:none}.ionicon-stroke-width{stroke-width:32px}</style>";
+const drawing = (n) => (typeof real[n] === "string" ? real[n].replace(/^(data:image\/svg\+xml;utf8,<svg[^>]*>)/, `$1${ICON_CSS}`) : "");
+const iconsShim = w("icons.js", [...icons].map((n) => `export const ${n} = "${n}";`).join("\n") + `\nexport const __SVG = ${JSON.stringify(Object.fromEntries([...icons].map((n) => [n, drawing(n)])))};`);
 
 const ionic = w("ionic.jsx", `
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
@@ -41,7 +45,9 @@ export const IonApp = ({ children }) => <div id="ionapp">{children}</div>;
 export const IonPage = ({ children }) => <div className="ion-page">{children}</div>;
 export const IonContent = ({ children }) => <div className="ion-content">{children}</div>;
 export const IonRefresher = () => null; export const IonRefresherContent = () => null;
-export const IonIcon = ({ icon, className }) => <i data-icon={icon} className={className} />;
+import { __SVG } from "./icons.js";
+export const IonIcon = ({ icon, className }) => { const svg = __SVG[icon]; const url = svg ? 'url("' + svg + '")' : undefined;
+  return React.createElement("ion-icon", { "data-icon": icon, class: className, "aria-hidden": "true", style: url ? { display: "inline-block", width: "1em", height: "1em", backgroundColor: "currentColor", WebkitMaskImage: url, maskImage: url, WebkitMaskRepeat: "no-repeat", maskRepeat: "no-repeat", WebkitMaskSize: "contain", maskSize: "contain", WebkitMaskPosition: "center", maskPosition: "center" } : undefined }); };
 export const IonModal = ({ isOpen, children }) => (isOpen ? <div role="dialog">{children}</div> : null);
 export const IonToggle = ({ checked, onIonChange }) => <input type="checkbox" checked={!!checked} onChange={(e) => onIonChange({ detail: { checked: e.target.checked } })} />;
 export const setupIonicReact = () => {};
@@ -52,7 +58,65 @@ export const useIonActionSheet = () => [(o) => { window.__SHEET__ = o; }];
 const rr = w("rr.jsx", `export { useLocation, useParams, Route, Redirect } from "./ionic.jsx";`);
 const rrIonic = w("ionrr.jsx", `export { IonReactRouter } from "./ionic.jsx";`);
 const cap = (n, s) => w(n, s);
-const capCore = cap("cap-core.js", `export const Capacitor = { isNativePlatform: () => !!window.__NATIVE__, getPlatform: () => (window.__NATIVE__ ? "android" : "web") }; export const CapacitorHttp = { request: async () => ({ status: 200, headers: { date: new Date().toUTCString() }, data: "" }), post: async (o) => { (window.__POSTS__ = window.__POSTS__ || []).push(o); return { status: 200, headers: {}, data: { ok: true, job: { id: "j1" } } }; } };`);
+// A scripted stand-in for the native FocusMode plugin (plugins/tve-focus-mode). TEST DOUBLE: it exercises the app's screens and its hand-over logic.
+// It is NOT the Android AccessibilityService - whether another app is really blocked can only be proven on a phone (see docs/STUDY-FOCUS.md).
+// Creating window.__FOCUS__ before the app starts gives the build "the plugin" (without it: an Android build that was made without the plugin):
+//   { permission, running, sdk, ownPackage, apps, protectedExtra, plan, plans: [], calls: [], opened: [], fail: { status, set, list, icons }, noIcon: [], delay: { list } }
+// Test hooks: window.__FOCUS_EMIT__() = Android tells the app "status changed" · window.__FOCUS_WOULD_BLOCK__(pkg) = would this stand-in blocker block that app right now?
+const fakeFocus = cap("fake-focus.js", `
+import { evaluateSnapshot, shouldBlock } from ${JSON.stringify(join(app, "src", "core", "focus", "schedule.ts"))};
+import { momentOf } from ${JSON.stringify(join(app, "src", "core", "study", "dates.ts"))};
+const A = (packageName, label, category = "undefined", more = {}) => ({ packageName, label, category, system: false, blockable: true, ...more });
+const defaultApps = () => [
+  A("com.facebook.katana", "Facebook", "social"), A("com.instagram.android", "Instagram", "social"), A("com.whatsapp", "WhatsApp", "social"),
+  A("com.google.android.youtube", "YouTube", "video"), A("com.spotify.music", "Spotify", "audio"), A("com.supercell.clashofclans", "Clash of Clans", "game"),
+  A("com.android.chrome", "Chrome"), A("com.google.android.calculator", "Calculator", "undefined", { system: true }),
+  A("com.android.settings", "Settings", "undefined", { system: true }), A("com.android.dialer", "Phone", "undefined", { system: true }),
+  A("com.example.keyboard", "Fancy Keyboard"), A("com.techverse.exam", "Tech Verse Exam"),
+  ...Array.from({ length: 52 }, (_, i) => A("com.example.sample" + String(i + 1).padStart(2, "0"), "Sample app " + String(i + 1).padStart(2, "0"), i % 5 === 0 ? "news" : "undefined")),
+];
+const S = () => {
+  const s = (window.__FOCUS__ = window.__FOCUS__ || {});
+  s.permission ??= false; s.running ??= !!s.permission; s.sdk ??= 34; s.ownPackage ??= "com.techverse.exam";
+  s.apps ??= defaultApps(); s.protectedExtra ??= ["com.example.keyboard"]; s.plan ??= ""; s.plans ??= []; s.calls ??= []; s.opened ??= [];
+  s.fail ??= {}; s.noIcon ??= []; s.delay ??= {};
+  return s;
+};
+const listeners = new Set();
+// The blocker lives in Android, not in the app: its state (and the plan it holds) must survive the app being closed and reopened. A page reload is the stand-in.
+const save = () => { try { localStorage.setItem("__focus_native", JSON.stringify(window.__FOCUS__)); } catch {} };
+window.__FOCUS_SAVE__ = save;
+function fnv1a(text) { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; }
+const parse = (text) => { try { const o = JSON.parse(text); return o && typeof o === "object" && Array.isArray(o.rules) && Array.isArray(o.blocked) ? o : null; } catch { return null; } };
+const decide = () => { const s = S(); const snap = s.plan ? parse(s.plan) : null; return { s, snap, d: snap ? evaluateSnapshot(snap, momentOf(new Date())) : { active: false } }; };
+function status() {
+  const { s, snap, d } = decide();
+  const armed = !!(snap && snap.enabled && snap.blocked.length > 0);
+  const out = { available: true, permissionEnabled: !!s.permission, serviceRunning: !!s.running, active: !!(s.permission && s.running && armed && d.active), armed,
+    rules: snap ? snap.rules.length : 0, apps: snap ? snap.blocked.length : 0, fingerprint: fnv1a(s.plan), ownPackage: s.ownPackage, sdk: s.sdk };
+  if (out.active) { out.label = d.label; out.endsAtMin = d.endsAtMin; }
+  return out;
+}
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const later = (ms) => (ms ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+export const fakeFocusPlugin = {
+  async getStatus() { const s = S(); s.calls.push("getStatus"); if (s.fail.status) throw new Error("status failed"); return status(); },
+  async setSnapshot(o) { const s = S(); s.calls.push("setSnapshot"); if (s.fail.set) throw new Error("set failed"); s.plan = String(o && o.json); s.plans.push(s.plan); save(); return status(); },
+  async clearSnapshot() { const s = S(); s.calls.push("clearSnapshot"); s.plan = ""; save(); return status(); },
+  async listApps() { const s = S(); s.calls.push("listApps"); await later(s.delay.list); if (s.fail.list) throw new Error("list failed"); return { apps: s.apps, ownPackage: s.ownPackage, protectedExtra: s.protectedExtra }; },
+  async getIcons(o) { const s = S(); const pk = (o && o.packages) || []; s.calls.push("getIcons:" + pk.length); if (s.fail.icons) throw new Error("icons failed"); const icons = {}; for (const p of pk) if (!s.noIcon.includes(p)) icons[p] = PNG; return { icons }; },
+  async openAccessibilitySettings() { S().opened.push("accessibility"); save(); return { opened: true }; },
+  async openAppSettings() { S().opened.push("appInfo"); save(); return { opened: true }; },
+  async previewBlockScreen() { S().opened.push("preview"); save(); return { opened: true }; },
+  async addListener(ev, cb) { if (ev === "statusChanged") listeners.add(cb); return { remove: async () => { listeners.delete(cb); } }; },
+};
+window.__FOCUS_EMIT__ = () => { const st = status(); [...listeners].forEach((f) => f(st)); };
+window.__FOCUS_WOULD_BLOCK__ = (pkg) => { const { s, snap, d } = decide(); return !!(s.permission && s.running && snap && snap.enabled && shouldBlock(snap, d, pkg, [s.ownPackage, ...s.protectedExtra])); };
+`);
+const capCore = cap("cap-core.js", `import { fakeFocusPlugin } from "./fake-focus.js";
+export const Capacitor = { isNativePlatform: () => !!window.__NATIVE__, getPlatform: () => (window.__NATIVE__ ? "android" : "web"), isPluginAvailable: (n) => n === "FocusMode" && !!window.__FOCUS__ };
+export const registerPlugin = (name) => { if (name === "FocusMode") return fakeFocusPlugin; throw new Error("no test double for the Capacitor plugin " + name); };
+export const CapacitorHttp = { request: async () => ({ status: 200, headers: { date: new Date().toUTCString() }, data: "" }), post: async (o) => { (window.__POSTS__ = window.__POSTS__ || []).push(o); return { status: 200, headers: {}, data: { ok: true, job: { id: "j1" } } }; } };`);
 const noop = w("cap-noop.js", `const h = { remove() {} }; const any = new Proxy({}, { get: (_, k) => (k === "then" ? undefined : async () => ({ connected: true, ...h })) });
 export const App = any, Network = any, Haptics = any, Keyboard = any, PushNotifications = any, SplashScreen = any, StatusBar = any; export const ImpactStyle = {}, NotificationType = {}, Style = {};`);
 // App lifecycle the tests can drive: window.__APP_EMIT__("appStateChange", { isActive: false }) = the app goes to the background.
@@ -112,6 +176,7 @@ const args = [
 ];
 for (const css of ["core", "normalize", "structure", "typography", "palettes/dark.class"]) args.push(`--alias:@ionic/react/css/${css}.css=${empty}`);
 execFileSync(ESBUILD, args, { stdio: "inherit" });
-writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>`);
+// (.e2e-overlay is switched on by a suite that wants open sheets drawn over the screen like the real app's modals; the stand-in modal is otherwise inline)
+writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><style>.e2e-overlay [role=dialog]{position:fixed;inset:0;z-index:50;overflow:auto;background:var(--c-bg)}</style><div id="root"></div><script src="/app.js"></script>`);
 for (const f of ["logo-white.png", "favicon.png"]) copyFileSync(join(app, "public", f), join(out, f));   // the real logo files, served like the app does
 console.log("e2e bundle ready:", join(out, "app.js"));

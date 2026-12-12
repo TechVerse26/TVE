@@ -15,6 +15,7 @@ The website in the repository root is untouched (see *What changed outside `mobi
 | Admin (phones + tablets) | Dashboard, Exams (publish / draft / cancel / registration / delete + full exam & question editor), Students (search, roll number, deactivate), Notices, Push notifications, Results by exam, Admins & roles (Super Admin), Activity log |
 | Native | Native + animated splash (once per launch, reduced-motion aware), **Fingerprint Unlock** (Settings → Security & Authentication; see [docs/BIOMETRIC.md](docs/BIOMETRIC.md)), launcher icon, status bar, Back button, safe areas, keyboard, push (FCM), tvexam:// links, network banner, light / dark theme |
 | Tablet | Navigation rail, two-column layouts, side-by-side exam workspace |
+| Study Planner + Focus Mode | **Home → Study Planner**: plan study sessions (title, subject, date, start/end, notes, weekly repeat), day / week / upcoming views with a calendar, overlap warnings, completion and real progress. **Settings → Study & Productivity → Focus Mode**: choose distracting apps from the ones installed on the phone; during a planned session the Android app shows a "Time to Focus!" screen instead of them (an Accessibility service, switched on by the student). Data stays on the phone, per account — nothing is synced and the website is not involved. Read [docs/STUDY-FOCUS.md](docs/STUDY-FOCUS.md) first, including its limits and the on-device checklist. |
 
 The exam rules (schedule status, eligibility order, scoring, shuffling, saved-attempt deadline, result document, `userStats`) are **the website's own code**: the pure modules are copied byte-for-byte from `../js` into `src/shared/web` (`npm run sync:shared`, drift-checked by `npm test`), and the exam engine is a line-for-line port that is tested against the website's engine.
 
@@ -73,18 +74,20 @@ Students install it once; later versions install over it because every build car
 ## Known limits (honest list)
 * Not in the mobile admin yet (use the website admin): bulk question import, Email Center, homepage content editor, academic program management, subject/category editor, leaderboard publishing, analytics exports, site settings / maintenance switch.
 * Exam duration cannot be enforced server-side on the free plan (same as the website).
+* **Focus Mode blocks apps through an Android Accessibility service. It is a study aid, not a lock** (the student can switch the service off, force-stop or uninstall the app), it needs the student to allow it once in Android Settings, and Google Play needs a Permissions Declaration for it. **The native blocking has not been run on a real phone or an emulator yet** — follow the checklist in [docs/STUDY-FOCUS.md](docs/STUDY-FOCUS.md#test-it-on-a-phone-checklist) before relying on it.
 * See [docs/TESTING-REPORT.md](docs/TESTING-REPORT.md) for exactly what was and was not run. The web app, the tests and the creation of the Android project were verified with a real `npm install`; the Gradle APK build runs on GitHub Actions, and nothing has been tested on a physical device yet.
 
 ## Project layout
 ```
 mobile-app/
-  src/core/       Firestore repositories, exam engine, flow rules, push, auth (no UI)
+  src/core/       Firestore repositories, exam engine, flow rules, push, auth (no UI); study/ and focus/ = planner and Focus Mode rules
+  plugins/        tve-focus-mode: the native Android blocker (Capacitor plugin, linked by package.json, survives regenerating android/)
   src/shared/web/ website modules copied verbatim (npm run sync:shared)
-  src/state/      auth, student data, theme, hooks
+  src/state/      auth, student data, theme, hooks, study.tsx (Study Planner + Focus Mode state)
   src/ui/         design system (theme.css) + components
   src/pages/      auth/ student/ admin/ screens
   scripts/        sync-shared.mjs, android.mjs (init / sync / patch / build)
   resources/      launcher icon, adaptive icon and splash sources
   tests/          unit + parity tests, tests/e2e browser smoke test
-  docs/           SIGNING.md, ADMIN-GUIDE.md, BIOMETRIC.md (fingerprint + splash), TESTING-REPORT.md
+  docs/           SIGNING.md, ADMIN-GUIDE.md, BIOMETRIC.md (fingerprint + splash), STUDY-FOCUS.md (planner + Focus Mode), TESTING-REPORT.md
 ```

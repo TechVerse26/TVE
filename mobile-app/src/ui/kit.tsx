@@ -101,9 +101,9 @@ export function PasswordInput({ id, value, onChange, autoComplete, placeholder, 
 }
 
 /** A bottom-sheet on phones / centred dialog on tablets. */
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+export function Sheet({ open, onClose, title, children, tall = false }: { open: boolean; onClose: () => void; title: string; children: ReactNode; /** a long list: fixed height on tablets instead of fitting the content */ tall?: boolean }) {
   return (
-    <IonModal isOpen={open} onDidDismiss={onClose} className="sheet-modal">
+    <IonModal isOpen={open} onDidDismiss={onClose} className={`sheet-modal${tall ? " tall" : ""}`}>
       <IonContent>
         <header className="topbar"><h1>{title}</h1><button className="iconbtn plain" aria-label="Close" onClick={onClose}><Ico n={closeOutline} /></button></header>
         <div className="sheet">{children}</div>

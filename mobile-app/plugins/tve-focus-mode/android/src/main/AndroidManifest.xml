@@ -1,0 +1,50 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Package visibility (Android 11+): the picker lists the apps that have a launcher icon, and the blocker needs to know the phone's home
+        screen apps and Settings so it never blocks them. These <queries> declare exactly those intents — the app does NOT ask for
+        QUERY_ALL_PACKAGES (unrestricted package visibility).
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
+    </queries>
+
+    <!-- No <uses-permission> is needed. The one special access — the Accessibility Service — is switched on by the student in Android's Accessibility settings. -->
+
+    <application>
+
+        <!-- The blocker. Events: only "window state changed" (which app came to the front). It cannot read what is on the screen of other apps. -->
+        <service
+            android:name="com.techverse.focusmode.FocusAccessibilityService"
+            android:exported="true"
+            android:label="@string/tvf_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/tvf_accessibility_service" />
+        </service>
+
+        <!-- The "Time to Focus!" screen. Its own task, kept out of Recents, never started by other apps. -->
+        <activity
+            android:name="com.techverse.focusmode.BlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/TveFocusBlockTheme" />
+
+    </application>
+</manifest>

@@ -121,11 +121,11 @@ def run(browser, h):
     # ================================================================================ SETTINGS: SECURITY & AUTHENTICATION
     ctx, page, errs = open_native(U1)
     page.goto(BASE + "/settings"); page.wait_for_selector("text=Security & Authentication"); page.wait_for_selector("text=Fingerprint authentication is available.")
-    t = page.inner_text("body"); sw = page.locator("button[role=switch]")
+    t = page.inner_text("body"); sw = page.locator("button[role=switch][aria-label*=Fingerprint]")
     shot(page, "03-settings-security")
     check("Settings 1 · Security & Authentication shows Fingerprint Unlock, the switch (off) and the device information",
           "Fingerprint Unlock" in t and sw.get_attribute("aria-checked") == "false" and all(x in t for x in ("Fingerprint sensor", "Fingerprint saved on this phone", "Screen lock", "30 seconds", "Found", "Set")) and "Anyone whose fingerprint is saved" in t)
-    sw.click(); page.wait_for_function("document.querySelector('button[role=switch]').getAttribute('aria-checked') === 'true'", timeout=5000)
+    sw.click(); page.wait_for_function("document.querySelector('button[role=switch][aria-label*=Fingerprint]').getAttribute('aria-checked') === 'true'", timeout=5000)
     saved = json.loads(pref(page, "u1") or "{}"); first = bio(page)["prompts"][0]
     check("Settings 2 · turning it on shows the native fingerprint prompt first, and only then saves the setting for THIS account",
           prompts(page) == 1 and first["androidTitle"] == "Turn on Fingerprint Unlock" and saved.get("on") is True and pref(page, "a1") is None)
@@ -138,9 +138,9 @@ def run(browser, h):
 
     for label, results, expect in (("wrong fingerprint", ["authenticationFailed"], "Fingerprint not recognised"), ("cancelled", ["userCancel"], "cancelled"), ("biometric lockout", ["biometryLockout"], "Too many attempts")):
         ctx, page, errs = open_native(U1, bio={"results": results})
-        page.goto(BASE + "/settings"); page.wait_for_selector("text=Fingerprint authentication is available."); page.click("button[role=switch]"); page.wait_for_selector(f"text={expect}", timeout=5000)
+        page.goto(BASE + "/settings"); page.wait_for_selector("text=Fingerprint authentication is available."); page.click("button[role=switch][aria-label*=Fingerprint]"); page.wait_for_selector(f"text={expect}", timeout=5000)
         check(f"Settings 5 · {label}: the feature stays OFF, nothing is saved, the reason is shown",
-              page.get_attribute("button[role=switch]", "aria-checked") == "false" and pref(page, "u1") is None and prompts(page) == 1)
+              page.get_attribute("button[role=switch][aria-label*=Fingerprint]", "aria-checked") == "false" and pref(page, "u1") is None and prompts(page) == 1)
         ctx.close()
 
     for label, b, expect in (("no fingerprint enrolled", {"available": False, "code": "biometryNotEnrolled"}, "No fingerprint has been enrolled"),
@@ -149,21 +149,21 @@ def run(browser, h):
                              ("only face unlock", {"strong": False}, "Only face or another lower-security unlock"),
                              ("plugin missing from the build", {"checkError": "UNIMPLEMENTED"}, "isn't available in this build")):
         ctx, page, errs = open_native(U1, bio=b)
-        page.goto(BASE + "/settings"); page.wait_for_selector(f"text={expect}", timeout=6000); page.click("button[role=switch]"); page.wait_for_timeout(300)
+        page.goto(BASE + "/settings"); page.wait_for_selector(f"text={expect}", timeout=6000); page.click("button[role=switch][aria-label*=Fingerprint]"); page.wait_for_timeout(300)
         check(f"Settings 6 · {label}: accurate message, the prompt is never shown, the switch stays off",
-              prompts(page) == 0 and page.get_attribute("button[role=switch]", "aria-checked") == "false" and pref(page, "u1") is None)
+              prompts(page) == 0 and page.get_attribute("button[role=switch][aria-label*=Fingerprint]", "aria-checked") == "false" and pref(page, "u1") is None)
         if label == "no fingerprint enrolled": shot(page, "04-settings-not-enrolled")
         ctx.close()
 
     ctx, page, errs = open_native(U1, native=False)
     page.goto(BASE + "/settings"); page.wait_for_selector("text=Fingerprint Unlock works in the Android app only.")
     check("Settings 7 · in a browser / PWA the switch is disabled and says it needs the Android app (the plugin's web simulation is never used)",
-          page.is_disabled("button[role=switch]") and (page.evaluate("window.__BIO__.checks || 0") == 0)); ctx.close()
+          page.is_disabled("button[role=switch][aria-label*=Fingerprint]") and (page.evaluate("window.__BIO__.checks || 0") == 0)); ctx.close()
 
     ctx, page, errs = open_native(U1, enabled=["u1"])
     page.goto(BASE + "/"); home(page); goto_settings(page)
-    on = page.get_attribute("button[role=switch]", "aria-checked") == "true"; before = prompts(page)
-    page.click("button[role=switch]"); page.wait_for_function("document.querySelector('button[role=switch]').getAttribute('aria-checked') === 'false'", timeout=5000)
+    on = page.get_attribute("button[role=switch][aria-label*=Fingerprint]", "aria-checked") == "true"; before = prompts(page)
+    page.click("button[role=switch][aria-label*=Fingerprint]"); page.wait_for_function("document.querySelector('button[role=switch][aria-label*=Fingerprint]').getAttribute('aria-checked') === 'false'", timeout=5000)
     check("Settings 8 · turning it OFF always works and needs no fingerprint (a broken sensor can never trap the setting)", on and prompts(page) == before and pref(page, "u1") is None)
     page.goto(BASE + "/"); page.wait_for_selector(".appsplash", state="attached"); splash_gone(page); home(page)   # a restart of the app
     check("Settings 9 · after the next restart there is no lock", page.locator(".lockscreen").count() == 0); ctx.close()
@@ -346,7 +346,7 @@ def run(browser, h):
     page.click("button[aria-label='Next question']"); page.click("button.option >> nth=2")                                   # answer 3
     page.wait_for_timeout(500)
     n = page.evaluate("((window.__APPL__ || {}).appStateChange || new Set()).size")
-    check("Audit 2 · exam autosave-on-background: answering repeatedly keeps one listener for the exam (plus the lock's own), no stale copies", n == 2, str(n)); ctx.close()
+    check("Audit 2 · exam autosave-on-background: answering repeatedly keeps one listener for the exam (plus the lock's own and the study planner's), no stale copies", n == 3, str(n)); ctx.close()
 
     # dark theme: the lock screen and the card stay readable (visual check via E2E_SHOTS)
     ctx, page, errs = open_native(U1, bio={"results": ["authenticationFailed"]}, enabled=["u1"], dark=True)

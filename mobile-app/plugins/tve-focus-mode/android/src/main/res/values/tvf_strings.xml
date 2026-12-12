@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown in Android Settings → Accessibility. -->
+    <string name="tvf_service_label">Tech Verse Focus Mode</string>
+    <string name="tvf_service_description">Used only while Focus Mode is on. It notices which app comes to the front during your scheduled study sessions, and shows a Focus screen when you open an app you chose to block. It never reads what is inside other apps, and nothing leaves your phone.</string>
+</resources>

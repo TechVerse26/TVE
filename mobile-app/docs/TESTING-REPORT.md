@@ -1,5 +1,32 @@
 # Testing report (honest)
 
+## Update 2026-12-12 — Study Planner + Smart Focus Mode (Android app only)
+Everything is inside `mobile-app/`; `diff -rq` against the uploaded project shows **no difference outside `mobile-app/`** (the website, the root GitHub workflow and Firebase rules are byte-identical). What the features do, their limits and an on-phone checklist: [STUDY-FOCUS.md](STUDY-FOCUS.md).
+Prepared in a sandbox with **no Android SDK, no phone and no access to Google's / Maven's build servers**.
+
+**Executed — real results** (Node 22, npm 10, JDK 21, Capacitor 7, Chromium + Playwright)
+| # | Check | Result |
+| --- | --- | --- |
+| 1 | `npm run typecheck` (`tsc --noEmit`, strict) | 0 errors |
+| 2 | `npm test` | **270 / 270** (was 93; 177 new: dates 17 · planner 38 · storage 19 · form 9 · app picker 11 · schedule 13 · status 15 · plan hand-over 4 · native bridge 17 · Java rules + TypeScript↔Java comparison 5 · native static checks 15 · Android link 7 · screen wiring 7). The 93 existing tests are untouched and pass |
+| 3 | Deliberate-break checks on the new rules (overlap check, "active without permission", back-to-back sessions, broken phone clock) | 4 of 4 caught by the tests; code restored afterwards |
+| 4 | `npm run build` | OK |
+| 5 | `npm run android:sync` + `node scripts/android.mjs verify-plugins`; and a **brand-new Android project** generated in a clean copy (`npm ci` → `android:init`) | Capacitor lists `tve-focus-mode` and writes it into `capacitor.settings.gradle`, `capacitor.build.gradle` and `capacitor.plugins.json` by itself — no generated file is edited by hand, so the native code survives regenerating `android/` |
+| 6 | `npm run test:e2e` — the **real app code** in Chromium (stand-ins: the Android blocker is a scripted test double, the clock is Playwright's fake clock, Firebase is the website's in-memory double) | **248 / 248**: the 108 existing checks plus **140 new** (create / validate / overlaps / weekly repeat · day, week, upcoming, calendar · complete, edit, reschedule, delete · Focus card, app picker, permission flow · an evening of automatic activation and release · editing, deleting and completing the running session, permission loss, restart · accounts, sign-out, clear data, damaged / newer data, offline, full storage · other time zone, tablet, dark theme, tap sizes) |
+| 7 | The Android-dependent Java compiled against the real Android API signatures (`chaquopy-stubs-android`, generated from `android.jar`) with the Capacitor 7 signatures checked against its source | 9 files compile; this is strong evidence, not a guarantee, for the Gradle build |
+| 8 | The rule classes (`FocusPolicy`, `Civil`, `SnapshotCodec`, `MiniJson`) run on a JVM: shared vectors, 3,000 random plans against an independent simulation, daylight-saving days | all pass, and equal the TypeScript rule on plans built by the app |
+
+**Two edits to the existing browser test (`tests/e2e/lock_splash.py`) were needed, and why:** Settings now has a second switch (Focus Mode), so its fingerprint checks select the switch by its label; and the audit that counts `appStateChange` listeners now expects 3 instead of 2 because the planner's provider registers exactly one (it was two until the audit showed it; they were merged). Nothing else in the existing checks changed. The shared harness `tests/e2e/build.mjs` was only extended (a clearly labelled scripted `FocusMode` plugin, more exports in its Capacitor shim, real icon drawings so screenshots are readable, an opt-in CSS class that lets stub dialogs overlay the page), and `tests/e2e/run.py` now also runs the new suite `tests/e2e/study_focus.py`.
+
+**What the browser tests found and I fixed** — a broken phone clock (invalid date / year out of range) could throw inside the provider that wraps the whole app (now clamped, with a test); typing a whole package name such as `com.instagram.android` in the app picker found nothing; an app that was chosen and later uninstalled sat at the far end of a long list; two app-state listeners instead of one. A self-review of the Java added: the clock receivers now state `RECEIVER_NOT_EXPORTED` on Android 13+.
+
+**Not executed — be honest about these**
+* **No APK was built** (no Android SDK; the Gradle build runs on the project's GitHub *Android APK* workflow — its first run with this change is the first real build).
+* **Native blocking was not tested on a phone or an emulator**: the accessibility service lifecycle, showing the block screen from the service (Google's docs do not list accessibility services among the background-start exemptions; the code falls back to the home screen plus a message), behaviour after a reboot or process death, phone makers' battery savers, Android 13+ "Restricted setting". The browser tests prove the app's screens, rules and hand-over of the plan, **not** that Android blocks an app.
+* An **independent** review by separate reviewers was attempted twice and could not finish (usage limit); the review that was done is the author's own.
+* `npm run android:debug` / the signed release, Google Play's Accessibility **Permissions Declaration** (Google's decision), and a version bump (left to you).
+
+---
 ## Update 2026-12-02 — a new APK installs as an update (no more "uninstall first")
 **Cause.** Android replaces an installed app only if the new APK has the same package name, the **same signing key** and a **higher version code**. The build used a fixed key only for debug builds (release builds, and anything built without that step, had another key), and the version code was the GitHub run number — a plain counter that can restart, repeat on a re-run or sit below an older build. Either problem makes the phone answer "App not installed".
 

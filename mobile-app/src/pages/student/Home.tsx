@@ -3,6 +3,7 @@ import { useIonRouter } from "@ionic/react";
 import { calendarOutline, chevronForward, documentTextOutline, libraryOutline, megaphoneOutline, playCircleOutline, ribbonOutline, schoolOutline, speedometerOutline, trophyOutline, alertCircleOutline, folderOpenOutline } from "ionicons/icons";
 import { Banner, Btn, Card, Chip, Empty, ErrorBox, Head, Ico, Page, SkeletonCards, Stat } from "../../ui/kit";
 import { CountdownText, ExamCard } from "../../ui/exam-ui";
+import StudyHomeCard from "../../ui/study/StudyHomeCard";
 import { useAuth } from "../../state/auth";
 import { useStudent } from "../../state/student";
 import { useTick } from "../../state/hooks";
@@ -50,7 +51,7 @@ export default function Home() {
   const name = firstName(profile?.displayName || user?.displayName || "") || "Student";
 
   const body = () => {
-    if (error && !model) return <ErrorBox onRetry={() => refresh(true)} />;
+    if (error && !model) return <><ErrorBox onRetry={() => refresh(true)} /><StudyHomeCard /></>;
     if (loading || !model) return <SkeletonCards n={3} />;
     const perf = performanceFromStats(model.stats, { examsById: model.examsById, defaultPass: model.passPercent });
     const recent = recentResultRows(model.stats, { examsById: model.examsById, defaultPass: model.passPercent, limit: 3 });
@@ -89,6 +90,7 @@ export default function Home() {
             </div>
           </div>
         </div>
+        <StudyHomeCard />
         {available.length > 0 && <><Head title="Open for you" action="See all" onAction={() => router.push("/exams", "forward")} /><div className="list-2 stack">{available.map((i) => <ExamCard key={i.exam.id} item={i} taxonomy={model.feed.taxonomy} />)}</div></>}
         {recent.length > 0 && (
           <>

@@ -1,0 +1,26 @@
+{
+  "name": "tve-focus-mode",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tech Verse Exam — native Focus Mode for Android: an Accessibility Service that blocks the apps a student chose while a study session is running, as a local Capacitor plugin.",
+  "license": "UNLICENSED",
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "README.md"
+  ],
+  "keywords": [
+    "capacitor",
+    "plugin",
+    "native",
+    "android"
+  ],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=7.0.0"
+  }
+}

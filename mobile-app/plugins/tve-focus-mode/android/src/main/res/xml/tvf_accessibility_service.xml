@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Configuration of the Focus Mode accessibility service.
+      • accessibilityEventTypes = typeWindowStateChanged only: the service is told when a window of some app comes to the front (package and
+        class name — nothing else). No clicks, no typing, no text, no notifications.
+      • canRetrieveWindowContent = false: it is NOT allowed to look at what is shown inside any app.
+      • no canPerformGestures, no key-event filtering, no screen capture.
+      • isAccessibilityTool = false: this is a productivity tool, not an assistive technology (Google Play's accessibility policy asks for that to be stated).
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/tvf_service_description"
+    android:isAccessibilityTool="false"
+    android:notificationTimeout="100" />

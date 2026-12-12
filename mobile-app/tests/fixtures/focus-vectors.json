@@ -1,0 +1,1533 @@
+{
+ "comment": "Shared by tests/focus-schedule.test.ts (TypeScript rule) and the native JVM tests (FocusPolicy.java). now.sec = seconds since local midnight. Expected values worked out by hand.",
+ "cases": [
+  {
+   "name": "one-time session, in the middle",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": true,
+    "label": "Mathematics",
+    "endsAtMin": 1230,
+    "activeCount": 1,
+    "nextChangeSec": 3600
+   }
+  },
+  {
+   "name": "one-time session, exactly at the start second",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 68400
+   },
+   "expect": {
+    "active": true,
+    "label": "Mathematics",
+    "endsAtMin": 1230,
+    "activeCount": 1,
+    "nextChangeSec": 5400
+   }
+  },
+  {
+   "name": "one-time session, one second before it starts",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 68399
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 1
+   }
+  },
+  {
+   "name": "one-time session, exactly at the end second",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 73800
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": null
+   }
+  },
+  {
+   "name": "one-time session, last second inside",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 73799
+   },
+   "expect": {
+    "active": true,
+    "label": "Mathematics",
+    "endsAtMin": 1230,
+    "activeCount": 1,
+    "nextChangeSec": 1
+   }
+  },
+  {
+   "name": "not armed (master or automation off): nothing is ever active",
+   "snapshot": {
+    "v": 1,
+    "enabled": false,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": null
+   }
+  },
+  {
+   "name": "armed but no app chosen: nothing to block",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": null
+   }
+  },
+  {
+   "name": "back-to-back: during the first, the release time is the end of the whole run",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "p",
+      "label": "Physics",
+      "date": "2026-12-07",
+      "start": 1230,
+      "end": 1290,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 72000
+   },
+   "expect": {
+    "active": true,
+    "label": "Mathematics",
+    "endsAtMin": 1290,
+    "activeCount": 1,
+    "nextChangeSec": 1800
+   }
+  },
+  {
+   "name": "back-to-back: at the hand-over second the second session takes over, no gap",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "p",
+      "label": "Physics",
+      "date": "2026-12-07",
+      "start": 1230,
+      "end": 1290,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 73800
+   },
+   "expect": {
+    "active": true,
+    "label": "Physics",
+    "endsAtMin": 1290,
+    "activeCount": 1,
+    "nextChangeSec": 3600
+   }
+  },
+  {
+   "name": "back-to-back: the second before the hand-over is still active",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "p",
+      "label": "Physics",
+      "date": "2026-12-07",
+      "start": 1230,
+      "end": 1290,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 73799
+   },
+   "expect": {
+    "active": true,
+    "label": "Mathematics",
+    "endsAtMin": 1290,
+    "activeCount": 1,
+    "nextChangeSec": 1
+   }
+  },
+  {
+   "name": "overlap: both count, the one that ends first names the screen, release at the latest end",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "a",
+      "label": "Alpha",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1260,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "b",
+      "label": "Beta",
+      "date": "2026-12-07",
+      "start": 1200,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 72600
+   },
+   "expect": {
+    "active": true,
+    "label": "Beta",
+    "endsAtMin": 1260,
+    "activeCount": 2,
+    "nextChangeSec": 1200
+   }
+  },
+  {
+   "name": "overlap: after the shorter one ends the longer one carries on",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "a",
+      "label": "Alpha",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1260,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "b",
+      "label": "Beta",
+      "date": "2026-12-07",
+      "start": 1200,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 74400
+   },
+   "expect": {
+    "active": true,
+    "label": "Alpha",
+    "endsAtMin": 1260,
+    "activeCount": 1,
+    "nextChangeSec": 1200
+   }
+  },
+  {
+   "name": "five-minute gap between sessions: released during the gap",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "g1",
+      "label": "One",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1200,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "g2",
+      "label": "Two",
+      "date": "2026-12-07",
+      "start": 1205,
+      "end": 1260,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 72120
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 180
+   }
+  },
+  {
+   "name": "a session ending at the very second another starts is not a gap (chain)",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "g1",
+      "label": "One",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1200,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "g3",
+      "label": "Three",
+      "date": "2026-12-07",
+      "start": 1200,
+      "end": 1260,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": true,
+    "label": "One",
+    "endsAtMin": 1260,
+    "activeCount": 1,
+    "nextChangeSec": 1800
+   }
+  },
+  {
+   "name": "weekly: a completed day no longer keeps Focus on; the next week's day does",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "w",
+      "label": "Weekly",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [
+       1
+      ],
+      "until": null,
+      "skip": [],
+      "done": [
+       "2026-12-07"
+      ]
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 603000
+   }
+  },
+  {
+   "name": "weekly Mon+Wed: on Tuesday nothing runs; next change is Wednesday 7 PM",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "w",
+      "label": "Weekly",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [
+       1,
+       3
+      ],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-08",
+    "sec": 43200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 111600
+   }
+  },
+  {
+   "name": "weekly: a removed (skipped) day does not run",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "w",
+      "label": "Weekly",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [
+       1
+      ],
+      "until": null,
+      "skip": [
+       "2026-12-07"
+      ],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 603000
+   }
+  },
+  {
+   "name": "weekly with an end date: the last day still runs",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "w",
+      "label": "Weekly",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [
+       1
+      ],
+      "until": "2026-12-07",
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": true,
+    "label": "Weekly",
+    "endsAtMin": 1230,
+    "activeCount": 1,
+    "nextChangeSec": 3600
+   }
+  },
+  {
+   "name": "weekly with an end date: the week after is over",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "w",
+      "label": "Weekly",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [
+       1
+      ],
+      "until": "2026-12-07",
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-14",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": null
+   }
+  },
+  {
+   "name": "weekly that has not started yet: nothing until its first day",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "w",
+      "label": "Weekly",
+      "date": "2026-12-14",
+      "start": 1140,
+      "end": 1230,
+      "days": [
+       1
+      ],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 603000
+   }
+  },
+  {
+   "name": "weekly across a year end (Friday 1 Jan 2027)",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "f",
+      "label": "Friday",
+      "date": "2026-12-04",
+      "start": 420,
+      "end": 540,
+      "days": [
+       5
+      ],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2027-01-01",
+    "sec": 28800
+   },
+   "expect": {
+    "active": true,
+    "label": "Friday",
+    "endsAtMin": 540,
+    "activeCount": 1,
+    "nextChangeSec": 3600
+   }
+  },
+  {
+   "name": "leap day: one-time session on 29 Feb 2028",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "l",
+      "label": "Leap",
+      "date": "2028-02-29",
+      "start": 600,
+      "end": 660,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2028-02-29",
+    "sec": 37800
+   },
+   "expect": {
+    "active": true,
+    "label": "Leap",
+    "endsAtMin": 660,
+    "activeCount": 1,
+    "nextChangeSec": 1800
+   }
+  },
+  {
+   "name": "leap day: the day after is over",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "l",
+      "label": "Leap",
+      "date": "2028-02-29",
+      "start": 600,
+      "end": 660,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2028-03-01",
+    "sec": 37800
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": null
+   }
+  },
+  {
+   "name": "midnight: a session that starts at 00:00 is active at 00:00:00",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "n",
+      "label": "Night",
+      "date": "2026-12-07",
+      "start": 0,
+      "end": 30,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 0
+   },
+   "expect": {
+    "active": true,
+    "label": "Night",
+    "endsAtMin": 30,
+    "activeCount": 1,
+    "nextChangeSec": 1800
+   }
+  },
+  {
+   "name": "late evening: last minute of the day",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "e",
+      "label": "Late",
+      "date": "2026-12-07",
+      "start": 1410,
+      "end": 1439,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 86339
+   },
+   "expect": {
+    "active": true,
+    "label": "Late",
+    "endsAtMin": 1439,
+    "activeCount": 1,
+    "nextChangeSec": 1
+   }
+  },
+  {
+   "name": "late evening: released at 23:59:00, the next weekly day is a week away",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "e",
+      "label": "Late",
+      "date": "2026-12-07",
+      "start": 1410,
+      "end": 1439,
+      "days": [
+       1
+      ],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 86340
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 603060
+   }
+  },
+  {
+   "name": "which apps are blocked while active: chosen ones yes; protected, own app, home screen, unchosen never",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana",
+     "com.android.settings",
+     "com.techverse.exam",
+     "my.launcher",
+     "com.google.android.youtube",
+     "com.android.dialer"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": true,
+    "label": "Mathematics",
+    "endsAtMin": 1230,
+    "activeCount": 1,
+    "nextChangeSec": 3600
+   },
+   "blocks": {
+    "com.facebook.katana": true,
+    "com.google.android.youtube": true,
+    "com.android.settings": false,
+    "com.techverse.exam": false,
+    "my.launcher": false,
+    "com.android.dialer": false,
+    "com.whatsapp": false,
+    "com.android.systemui": false
+   },
+   "own": "com.techverse.exam",
+   "dynamicProtected": [
+    "my.launcher"
+   ]
+  },
+  {
+   "name": "which apps are blocked while NOT active: none",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana",
+     "com.android.settings",
+     "com.techverse.exam",
+     "my.launcher",
+     "com.google.android.youtube",
+     "com.android.dialer"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 68399
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 1
+   },
+   "blocks": {
+    "com.facebook.katana": false,
+    "com.google.android.youtube": false,
+    "com.android.settings": false,
+    "com.techverse.exam": false,
+    "my.launcher": false,
+    "com.android.dialer": false,
+    "com.whatsapp": false,
+    "com.android.systemui": false
+   },
+   "own": "com.techverse.exam",
+   "dynamicProtected": [
+    "my.launcher"
+   ]
+  },
+  {
+   "name": "a different own package (APP_ID override) is protected too",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "org.custom.app",
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": true,
+    "label": "Mathematics",
+    "endsAtMin": 1230,
+    "activeCount": 1,
+    "nextChangeSec": 3600
+   },
+   "blocks": {
+    "org.custom.app": false,
+    "com.facebook.katana": true
+   },
+   "own": "org.custom.app",
+   "dynamicProtected": []
+  },
+  {
+   "name": "look-ahead: a session 8 days away is found",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "x",
+      "label": "Far",
+      "date": "2026-12-15",
+      "start": 600,
+      "end": 660,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 657000
+   }
+  },
+  {
+   "name": "look-ahead: a session 9 days away is not looked for",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "x",
+      "label": "Far",
+      "date": "2026-12-16",
+      "start": 600,
+      "end": 660,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": null
+   }
+  },
+  {
+   "name": "tie: same end and start -> the smaller id names the screen",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "z",
+      "label": "Zulu",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1200,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "a",
+      "label": "Alpha",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1200,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": true,
+    "label": "Alpha",
+    "endsAtMin": 1200,
+    "activeCount": 2,
+    "nextChangeSec": 1800
+   }
+  },
+  {
+   "name": "tie: same end -> the later start names the screen",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "z",
+      "label": "Zulu",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1200,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "a",
+      "label": "Bravo",
+      "date": "2026-12-07",
+      "start": 1170,
+      "end": 1200,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": true,
+    "label": "Bravo",
+    "endsAtMin": 1200,
+    "activeCount": 2,
+    "nextChangeSec": 1800
+   }
+  },
+  {
+   "name": "chain: overlapping and touching sessions are one run",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "a",
+      "label": "A",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1200,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "b",
+      "label": "B",
+      "date": "2026-12-07",
+      "start": 1190,
+      "end": 1260,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     },
+     {
+      "id": "c",
+      "label": "C",
+      "date": "2026-12-07",
+      "start": 1260,
+      "end": 1320,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 69000
+   },
+   "expect": {
+    "active": true,
+    "label": "A",
+    "endsAtMin": 1320,
+    "activeCount": 1,
+    "nextChangeSec": 2400
+   }
+  },
+  {
+   "name": "wall clock: 01:59:59 before a 02:30 session",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "d",
+      "label": "DST",
+      "date": "2026-12-07",
+      "start": 150,
+      "end": 210,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 7199
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 1801
+   }
+  },
+  {
+   "name": "wall clock: after the clock jumps to 03:00:00 the 02:30-03:30 session is running",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "d",
+      "label": "DST",
+      "date": "2026-12-07",
+      "start": 150,
+      "end": 210,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 10800
+   },
+   "expect": {
+    "active": true,
+    "label": "DST",
+    "endsAtMin": 210,
+    "activeCount": 1,
+    "nextChangeSec": 1800
+   }
+  },
+  {
+   "name": "a completed session no longer counts, and its end is not a change",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": [
+       "2026-12-07"
+      ]
+     },
+     {
+      "id": "p",
+      "label": "Physics",
+      "date": "2026-12-07",
+      "start": 1230,
+      "end": 1290,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": 3600
+   }
+  },
+  {
+   "name": "completing the first of two back-to-back sessions hands over at once",
+   "snapshot": {
+    "v": 1,
+    "enabled": true,
+    "blocked": [
+     "com.facebook.katana"
+    ],
+    "rules": [
+     {
+      "id": "m",
+      "label": "Mathematics",
+      "date": "2026-12-07",
+      "start": 1140,
+      "end": 1230,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": [
+       "2026-12-07"
+      ]
+     },
+     {
+      "id": "p",
+      "label": "Physics",
+      "date": "2026-12-07",
+      "start": 1230,
+      "end": 1290,
+      "days": [],
+      "until": null,
+      "skip": [],
+      "done": []
+     }
+    ]
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 73800
+   },
+   "expect": {
+    "active": true,
+    "label": "Physics",
+    "endsAtMin": 1290,
+    "activeCount": 1,
+    "nextChangeSec": 3600
+   }
+  },
+  {
+   "name": "empty snapshot (signed out / Focus Mode off)",
+   "snapshot": {
+    "v": 1,
+    "enabled": false,
+    "blocked": [],
+    "rules": []
+   },
+   "now": {
+    "ymd": "2026-12-07",
+    "sec": 70200
+   },
+   "expect": {
+    "active": false,
+    "label": null,
+    "endsAtMin": null,
+    "activeCount": 0,
+    "nextChangeSec": null
+   },
+   "blocks": {
+    "com.facebook.katana": false
+   },
+   "own": "com.techverse.exam",
+   "dynamicProtected": []
+  }
+ ]
+}

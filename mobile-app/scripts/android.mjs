@@ -6,6 +6,7 @@
 //   node scripts/android.mjs build release   → dist-apk/Tech_Verse_Exam_Click_Me_and_install_app_version_<version>.apk   (needs your signing key, see docs)
 //   node scripts/android.mjs patch           re-apply the app's settings (icons, permissions, signing, version)
 //   node scripts/android.mjs signing-info    print which key signs the APK (source=…, sha256=…) — every build uses the SAME key, so updates install over each other
+//   node scripts/android.mjs verify-plugins  check that Capacitor linked the Focus Mode plugin (plugins/tve-focus-mode) into android/ (runs after init and sync)
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -288,10 +289,45 @@ function build(kind) {
   if (unsigned) warn("This APK is NOT signed, so Android will refuse to install it (the signing hook did not apply to android/app/build.gradle). Run \"node scripts/android.mjs patch\" and build again.");
 }
 
+// ───────────────────────── the Focus Mode plugin must be linked by Capacitor ─────────────────────────
+// plugins/tve-focus-mode is a LOCAL Capacitor plugin (package.json: "tve-focus-mode": "file:plugins/tve-focus-mode"). `cap add` and `cap sync`
+// link it into the generated android/ project by themselves — capacitor.settings.gradle, app/capacitor.build.gradle, capacitor.plugins.json —
+// exactly like @capacitor/haptics, so nothing in android/ is ever edited by hand and the plugin survives deleting and regenerating that folder.
+// This only READS those generated files. It stops with a clear message when the link is missing (for example `npm install` was skipped),
+// instead of producing an APK that silently has no app blocker.
+const FOCUS_PLUGIN = { name: "tve-focus-mode", classpath: "com.techverse.focusmode.FocusModePlugin" };
+
+function focusPluginProblems() {
+  const problems = [];
+  const settings = join(android, "capacitor.settings.gradle");
+  const dependencies = join(android, "app", "capacitor.build.gradle");
+  const registry = join(android, "app", "src", "main", "assets", "capacitor.plugins.json");
+  if (!existsSync(settings)) problems.push("android/capacitor.settings.gradle is missing");
+  else {
+    const g = read(settings);
+    const dir = new RegExp(`project\\(':${FOCUS_PLUGIN.name}'\\)\\.projectDir\\s*=\\s*new File\\('([^']+)'\\)`).exec(g);
+    if (!g.includes(`include ':${FOCUS_PLUGIN.name}'`) || !dir) problems.push(`${FOCUS_PLUGIN.name} is not included in android/capacitor.settings.gradle`);
+    else if (!existsSync(join(resolve(android, dir[1]), "build.gradle"))) problems.push(`android/capacitor.settings.gradle points at ${dir[1]}, which has no build.gradle`);
+  }
+  if (!existsSync(dependencies) || !read(dependencies).includes(`implementation project(':${FOCUS_PLUGIN.name}')`)) problems.push(`${FOCUS_PLUGIN.name} is not an app dependency in android/app/capacitor.build.gradle`);
+  try {
+    const list = JSON.parse(read(registry));
+    if (!Array.isArray(list) || !list.some((p) => p && p.pkg === FOCUS_PLUGIN.name && p.classpath === FOCUS_PLUGIN.classpath)) problems.push(`${FOCUS_PLUGIN.classpath} is not registered in capacitor.plugins.json`);
+  } catch { problems.push("android/app/src/main/assets/capacitor.plugins.json is missing or unreadable"); }
+  return problems;
+}
+
+function verifyFocusPlugin() {
+  const problems = focusPluginProblems();
+  if (problems.length) die(`The Focus Mode plugin is not linked into the Android project:\n  - ${problems.join("\n  - ")}\nFix: run "npm install" (it links plugins/tve-focus-mode), then "npm run android:sync". Nothing in android/ has to be edited by hand.`);
+  log(`✓ Focus Mode plugin is linked (${FOCUS_PLUGIN.name} → ${FOCUS_PLUGIN.classpath})`);
+}
+
 const [cmd, arg] = process.argv.slice(2);
-if (cmd === "init") { ensureProject(); patch(); log("\n✓ Android project is ready. Next: npm run android:debug"); }
-else if (cmd === "sync") { ensureProject(); log("▸ Copying the web build into Android (npx cap sync android)…"); run(npx, ["cap", "sync", "android"]); patch(); }
+if (cmd === "init") { ensureProject(); patch(); verifyFocusPlugin(); log("\n✓ Android project is ready. Next: npm run android:debug"); }
+else if (cmd === "sync") { ensureProject(); log("▸ Copying the web build into Android (npx cap sync android)…"); run(npx, ["cap", "sync", "android"]); patch(); verifyFocusPlugin(); }
 else if (cmd === "patch") { if (!existsSync(android)) die("No android/ project yet."); patch(); }
+else if (cmd === "verify-plugins") { if (!existsSync(android)) die("No android/ project yet."); verifyFocusPlugin(); }
 else if (cmd === "signing-info") signingInfo();
 else if (cmd === "build") build(arg);
-else die('Usage: node scripts/android.mjs <init | sync | patch | signing-info | build debug|release>');
+else die('Usage: node scripts/android.mjs <init | sync | patch | verify-plugins | signing-info | build debug|release>');

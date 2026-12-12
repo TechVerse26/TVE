@@ -1,0 +1,78 @@
+// What the Focus Mode card says about itself. The rule that matters most: a "ready" or "active" message appears ONLY when the native
+// blocker really is allowed, running and holding the latest plan — never because a toggle is on. Everything else says what is missing.
+
+import { fmtDayShort, fmtTime } from "../study/dates";
+import type { Occurrence } from "../study/types";
+import { summarizeApps } from "./apps";
+import type { FocusPrefs } from "./prefs";
+import type { FocusDecision } from "./schedule";
+
+/** What the native plugin reports about the blocker (its own answers, not the app's beliefs). */
+export interface NativeStatus {
+  /** The plugin answered: this is the Android app and the blocker code is part of it. */
+  available: boolean;
+  /** Tech Verse is switched on in Android's Accessibility settings. */
+  permissionEnabled: boolean;
+  /** Android has actually started the blocker service (it is connected right now). */
+  serviceRunning: boolean;
+  /** The blocker says a study session is running and it is blocking right now. */
+  active: boolean;
+  /** The blocker holds the latest plan (the last update was accepted). */
+  synced: boolean;
+}
+
+export type FocusLevel = "off" | "checking" | "check-failed" | "unavailable" | "needs-apps" | "auto-off" | "needs-permission" | "not-running" | "sync-failed" | "active" | "ready" | "idle";
+export type Tone = "ok" | "warn" | "info" | "muted";
+export interface FocusStatus { level: FocusLevel; tone: Tone; title: string; detail: string; /** true only when the blocker can really block */ operating: boolean }
+
+export interface StatusInput {
+  prefs: FocusPrefs;
+  /** null = the blocker has not been asked yet (or did not answer: see `nativeError`) */
+  native: NativeStatus | null;
+  /** The blocker is part of this build but its last answer never came. Without this, a silent blocker would read "Checking…" for ever. */
+  nativeError?: boolean;
+  /** The app's own reading of the same plan (used only for the subject and end time shown while active). */
+  decision: FocusDecision | null;
+  /** The next study session that has not started (for the "ready" message). */
+  next: Occurrence | null;
+}
+
+export function focusStatus({ prefs, native, nativeError = false, decision, next }: StatusInput): FocusStatus {
+  const st = (level: FocusLevel, tone: Tone, title: string, detail: string): FocusStatus => ({ level, tone, title, detail, operating: level === "active" || level === "ready" || level === "idle" });
+  const n = prefs.apps.length;
+
+  if (!prefs.enabled) return st("off", "muted", "Focus Mode is off", "Your apps are never blocked.");
+  if (native === null) {
+    return nativeError
+      ? st("check-failed", "warn", "Couldn't check the app blocker", "The blocker did not answer, so Tech Verse can't tell whether your apps will be blocked. Reopen the app. If this keeps happening, restart your phone.")
+      : st("checking", "muted", "Checking the app blocker…", "");
+  }
+  if (!native.available) return st("unavailable", "warn", "App blocking isn't available here", "Focus Mode blocks apps through the Android app. It can't block anything in a browser.");
+  if (n === 0) return st("needs-apps", "info", "Choose the apps to block", "No apps are selected yet, so there is nothing to block. Pick the apps that distract you.");
+  if (!prefs.auto) return st("auto-off", "info", "Automatic blocking is off", "Your apps are not blocked during study sessions. Turn on Automatic Study Schedule Integration to block them automatically.");
+  if (!native.permissionEnabled) return st("needs-permission", "warn", "App blocking is not active", "Allow Tech Verse Exam in Android's Accessibility settings. Until then no app is blocked — not even during a study session.");
+  if (!native.serviceRunning) return st("not-running", "warn", "App blocking is not running", "The Accessibility setting is on, but Android has not started the blocker. Turn it off and on again in Accessibility settings, or restart the phone. Some phones stop background services to save battery.");
+  if (!native.synced) return st("sync-failed", "warn", "Couldn't update the app blocker", "Your latest study plan could not be handed to the blocker, so it may block at the wrong times. Reopen the app, or switch Focus Mode off and on.");
+
+  if (native.active) {
+    const until = decision?.active && decision.endsAtMin !== null ? ` until ${fmtTime(decision.endsAtMin)}` : "";
+    const what = decision?.active && decision.label ? ` · ${decision.label}` : "";
+    return st("active", "ok", "Focus is active", `Blocking ${n === 1 ? "1 app" : `${n} apps`}${until}${what}.`);
+  }
+  if (next) {
+    return st("ready", "ok", "Ready for your next study session",
+      `${summarizeApps(prefs.apps)} ${n === 1 ? "will" : "will all"} be blocked from ${fmtTime(next.start)} on ${fmtDayShort(next.date)} (${next.session.subject || next.session.title}).`);
+  }
+  return st("idle", "info", "Ready — no study session planned", "Create a study session in the Study Planner and Focus Mode starts by itself when it begins.");
+}
+
+// ---------------------------------------------------------------------------------------------------------------- the permission row
+export interface PermissionView { state: "granted" | "denied" | "stalled" | "unavailable" | "checking" | "unknown"; title: string; detail: string }
+
+export function permissionView(native: NativeStatus | null, nativeError = false): PermissionView {
+  if (native === null) return nativeError ? { state: "unknown", title: "Couldn't check", detail: "The phone did not answer. Reopen the app to try again." } : { state: "checking", title: "Checking…", detail: "" };
+  if (!native.available) return { state: "unavailable", title: "Not available", detail: "The Accessibility permission only exists in the Android app." };
+  if (native.permissionEnabled && native.serviceRunning) return { state: "granted", title: "Allowed", detail: "The Accessibility service is on and running." };
+  if (native.permissionEnabled) return { state: "stalled", title: "On, but not running", detail: "Android has not started the service yet. Turn it off and on again in Accessibility settings." };
+  return { state: "denied", title: "Not allowed", detail: "Turn on Tech Verse Exam in Accessibility settings so Focus Mode can block the apps you chose." };
+}

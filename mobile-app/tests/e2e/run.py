@@ -165,6 +165,10 @@ with sync_playwright() as p:
     # ---------------------------------------------------------------- start-up splash + Fingerprint Unlock (native shims, see lock_splash.py)
     import lock_splash
     lock_splash.run(browser, dict(BASE=BASE, SEED=SEED, user=user, check=check, db=db, body=body, ROOT=os.path.dirname(os.path.dirname(HERE))))
+
+    # ---------------------------------------------------------------- Study Planner + Focus Mode (the Android blocker is a scripted test double, see study_focus.py)
+    import study_focus
+    study_focus.run(browser, dict(BASE=BASE, SEED=SEED, user=user, check=check, db=db, body=body, ROOT=os.path.dirname(os.path.dirname(HERE))))
     browser.close()
 
 print(f"\n{len(passed)} passed, {len(failed)} failed"); sys.exit(1 if failed else 0)

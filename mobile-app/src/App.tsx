@@ -6,6 +6,7 @@ import { ThemeProvider } from "./state/theme";
 import { AuthProvider, useAuth } from "./state/auth";
 import { StudentProvider } from "./state/student";
 import { StartupProvider } from "./state/startup";
+import { StudyProvider } from "./state/study";
 import { LockProvider } from "./state/lock";
 import AppSplash from "./ui/AppSplash";
 import Shell from "./Shell";
@@ -25,6 +26,7 @@ const Performance = lazy(() => import("./pages/student/Performance"));
 const Notifications = lazy(() => import("./pages/student/Notifications"));
 const Categories = lazy(() => import("./pages/student/Categories"));
 const Academic = lazy(() => import("./pages/student/Academic"));
+const StudyPlanner = lazy(() => import("./pages/student/StudyPlanner"));
 const Settings = lazy(() => import("./pages/student/Settings"));
 const EditProfile = lazy(() => import("./pages/student/EditProfile"));
 const Info = lazy(() => import("./pages/student/Info"));
@@ -66,6 +68,7 @@ export default function App() {
       <ThemeProvider>
         <AuthProvider>
           <StudentProvider>
+            <StudyProvider>
             <StartupProvider>
               <LockProvider>
                 <IonReactRouter>
@@ -86,6 +89,7 @@ export default function App() {
                       <Route exact path="/notifications"><Protected><Notifications /></Protected></Route>
                       <Route exact path="/categories"><Protected><Categories /></Protected></Route>
                       <Route exact path="/academic"><Protected><Academic /></Protected></Route>
+                      <Route exact path="/study"><Protected><StudyPlanner /></Protected></Route>
                       <Route exact path="/profile"><Protected><Profile /></Protected></Route>
                       <Route exact path="/profile/edit"><Protected><EditProfile /></Protected></Route>
                       <Route exact path="/settings"><Protected><Settings /></Protected></Route>
@@ -108,6 +112,7 @@ export default function App() {
               </LockProvider>
               <AppSplash />
             </StartupProvider>
+            </StudyProvider>
           </StudentProvider>
         </AuthProvider>
       </ThemeProvider>

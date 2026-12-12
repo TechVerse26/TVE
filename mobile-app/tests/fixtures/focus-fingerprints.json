@@ -1,0 +1,45 @@
+{
+ "comment": "FNV-1a (32-bit) over the UTF-16 code units of the text, as an unsigned number. Computed independently in Python; checked by the TypeScript test and the native JVM test so the app and the blocker fingerprint a plan the same way.",
+ "cases": [
+  {
+   "text": "",
+   "fingerprint": 2166136261
+  },
+  {
+   "text": "a",
+   "fingerprint": 3826002220
+  },
+  {
+   "text": "foobar",
+   "fingerprint": 3214735720
+  },
+  {
+   "text": "{\"v\":1,\"enabled\":false,\"blocked\":[],\"rules\":[]}",
+   "fingerprint": 244245175
+  },
+  {
+   "text": "é",
+   "fingerprint": 1812687940
+  },
+  {
+   "text": "日本語",
+   "fingerprint": 1409693518
+  },
+  {
+   "text": "😀",
+   "fingerprint": 3409036472
+  },
+  {
+   "text": "Mathematics — Chapter 4",
+   "fingerprint": 696277216
+  },
+  {
+   "text": "line\nbreak\ttab",
+   "fingerprint": 2058597856
+  },
+  {
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "fingerprint": 131170661
+  }
+ ]
+}
