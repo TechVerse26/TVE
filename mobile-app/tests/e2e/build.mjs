@@ -59,9 +59,11 @@ const rr = w("rr.jsx", `export { useLocation, useParams, Route, Redirect } from 
 const rrIonic = w("ionrr.jsx", `export { IonReactRouter } from "./ionic.jsx";`);
 const cap = (n, s) => w(n, s);
 // A scripted stand-in for the native FocusMode plugin (plugins/tve-focus-mode). TEST DOUBLE: it exercises the app's screens and its hand-over logic.
-// It is NOT the Android AccessibilityService - whether another app is really blocked can only be proven on a phone (see docs/STUDY-FOCUS.md).
+// It is NOT the Android blocker (usage access + a window over other apps) - whether another app is really blocked can only be proven on a phone (see docs/STUDY-FOCUS.md).
 // Creating window.__FOCUS__ before the app starts gives the build "the plugin" (without it: an Android build that was made without the plugin):
-//   { permission, running, sdk, ownPackage, apps, protectedExtra, plan, plans: [], calls: [], opened: [], fail: { status, set, list, icons }, noIcon: [], delay: { list } }
+//   { permission, usage, overlay, notifications, running, starting, sdk, ownPackage, apps, protectedExtra, plan, plans: [], calls: [], opened: [], fail: { status, set, list, icons }, noIcon: [], delay: { list } }
+// "permission" is shorthand for BOTH required switches ("Usage access" and "Display over other apps"); give usage / overlay to set one on its own.
+// "notifications" (optional switch) is on unless set to false. "starting" = the service was just asked to start and is not up yet.
 // Test hooks: window.__FOCUS_EMIT__() = Android tells the app "status changed" · window.__FOCUS_WOULD_BLOCK__(pkg) = would this stand-in blocker block that app right now?
 const fakeFocus = cap("fake-focus.js", `
 import { evaluateSnapshot, shouldBlock } from ${JSON.stringify(join(app, "src", "core", "focus", "schedule.ts"))};
@@ -75,9 +77,10 @@ const defaultApps = () => [
   A("com.example.keyboard", "Fancy Keyboard"), A("com.techverse.exam", "Tech Verse Exam"),
   ...Array.from({ length: 52 }, (_, i) => A("com.example.sample" + String(i + 1).padStart(2, "0"), "Sample app " + String(i + 1).padStart(2, "0"), i % 5 === 0 ? "news" : "undefined")),
 ];
+const sw = (s, k) => (s[k] !== undefined ? !!s[k] : !!s.permission);
 const S = () => {
   const s = (window.__FOCUS__ = window.__FOCUS__ || {});
-  s.permission ??= false; s.running ??= !!s.permission; s.sdk ??= 34; s.ownPackage ??= "com.techverse.exam";
+  s.permission ??= false; s.running ??= sw(s, "usage") && sw(s, "overlay"); s.starting ??= false; s.sdk ??= 34; s.ownPackage ??= "com.techverse.exam";
   s.apps ??= defaultApps(); s.protectedExtra ??= ["com.example.keyboard"]; s.plan ??= ""; s.plans ??= []; s.calls ??= []; s.opened ??= [];
   s.fail ??= {}; s.noIcon ??= []; s.delay ??= {};
   return s;
@@ -91,8 +94,10 @@ const parse = (text) => { try { const o = JSON.parse(text); return o && typeof o
 const decide = () => { const s = S(); const snap = s.plan ? parse(s.plan) : null; return { s, snap, d: snap ? evaluateSnapshot(snap, momentOf(new Date())) : { active: false } }; };
 function status() {
   const { s, snap, d } = decide();
+  const usage = sw(s, "usage"), overlay = sw(s, "overlay");
   const armed = !!(snap && snap.enabled && snap.blocked.length > 0);
-  const out = { available: true, permissionEnabled: !!s.permission, serviceRunning: !!s.running, active: !!(s.permission && s.running && armed && d.active), armed,
+  const out = { available: true, usageAccess: usage, overlayAllowed: overlay, notificationsOn: s.notifications === undefined ? true : !!s.notifications,
+    serviceRunning: !!s.running, serviceStarting: !!s.starting && !s.running, active: !!(usage && overlay && s.running && armed && d.active), armed,
     rules: snap ? snap.rules.length : 0, apps: snap ? snap.blocked.length : 0, fingerprint: fnv1a(s.plan), ownPackage: s.ownPackage, sdk: s.sdk };
   if (out.active) { out.label = d.label; out.endsAtMin = d.endsAtMin; }
   return out;
@@ -105,13 +110,15 @@ export const fakeFocusPlugin = {
   async clearSnapshot() { const s = S(); s.calls.push("clearSnapshot"); s.plan = ""; save(); return status(); },
   async listApps() { const s = S(); s.calls.push("listApps"); await later(s.delay.list); if (s.fail.list) throw new Error("list failed"); return { apps: s.apps, ownPackage: s.ownPackage, protectedExtra: s.protectedExtra }; },
   async getIcons(o) { const s = S(); const pk = (o && o.packages) || []; s.calls.push("getIcons:" + pk.length); if (s.fail.icons) throw new Error("icons failed"); const icons = {}; for (const p of pk) if (!s.noIcon.includes(p)) icons[p] = PNG; return { icons }; },
-  async openAccessibilitySettings() { S().opened.push("accessibility"); save(); return { opened: true }; },
+  async openUsageAccessSettings() { S().opened.push("usage"); save(); return { opened: true }; },
+  async openOverlaySettings() { S().opened.push("overlay"); save(); return { opened: true }; },
+  async openNotificationSettings() { S().opened.push("notifications"); save(); return { opened: true }; },
   async openAppSettings() { S().opened.push("appInfo"); save(); return { opened: true }; },
-  async previewBlockScreen() { S().opened.push("preview"); save(); return { opened: true }; },
+  async previewBlockScreen() { const s = S(); if (!sw(s, "overlay")) return { opened: false }; s.opened.push("preview"); save(); return { opened: true }; },
   async addListener(ev, cb) { if (ev === "statusChanged") listeners.add(cb); return { remove: async () => { listeners.delete(cb); } }; },
 };
 window.__FOCUS_EMIT__ = () => { const st = status(); [...listeners].forEach((f) => f(st)); };
-window.__FOCUS_WOULD_BLOCK__ = (pkg) => { const { s, snap, d } = decide(); return !!(s.permission && s.running && snap && snap.enabled && shouldBlock(snap, d, pkg, [s.ownPackage, ...s.protectedExtra])); };
+window.__FOCUS_WOULD_BLOCK__ = (pkg) => { const { s, snap, d } = decide(); return !!(sw(s, "usage") && sw(s, "overlay") && s.running && snap && snap.enabled && shouldBlock(snap, d, pkg, [s.ownPackage, ...s.protectedExtra])); };
 `);
 const capCore = cap("cap-core.js", `import { fakeFocusPlugin } from "./fake-focus.js";
 export const Capacitor = { isNativePlatform: () => !!window.__NATIVE__, getPlatform: () => (window.__NATIVE__ ? "android" : "web"), isPluginAvailable: (n) => n === "FocusMode" && !!window.__FOCUS__ };

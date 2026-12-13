@@ -57,7 +57,7 @@ PROTECTED = {
                              "onSaveInstanceState", "onRestoreInstanceState", "onActivityResult", "onUserLeaveHint",
                              "onTitleChanged", "onChildTitleChanged", "onCreateDialog", "onPrepareDialog"},
     "android.view.ContextThemeWrapper": {"onApplyThemeResource"},
-    "android.accessibilityservice.AccessibilityService": {"onServiceConnected", "onGesture", "onKeyEvent"},
+    "android.widget.LinearLayout": {"onMeasure"},
     "android.view.View": {"onDraw", "onMeasure", "onLayout", "onSizeChanged", "onAttachedToWindow", "onDetachedFromWindow", "onVisibilityChanged",
                           "onFinishInflate", "onFocusChanged", "onScrollChanged", "onConfigurationChanged", "onCreateDrawableState",
                           "onSaveInstanceState", "onRestoreInstanceState", "onWindowVisibilityChanged", "onAnimationStart", "onAnimationEnd"},
@@ -71,8 +71,10 @@ DROP_SUPER = {"java.io.InputStream", "java.io.OutputStream", "java.io.FileInputS
 EMPTY_BODY = {"android.content.res.XmlResourceParser"}
 # generic collections whose wildcard-typed overrides (`? extends K`) the stubs cannot express: they just do not implement java.util.Map
 NO_BASES = {"android.util.ArrayMap"}
-OBJECT_METHODS = {"getClass", "notify", "notifyAll", "wait", "clone", "finalize"}
-IFACE_SKIP = OBJECT_METHODS | {"toString", "equals", "hashCode"}
+# java.lang.Object's own methods, by name and number of parameters: a framework class that merely reuses the name with other parameters
+# (NotificationManager.notify(int, Notification), for one) is a different method and must be kept
+OBJECT_ARITY = {"getClass": (0,), "notify": (0,), "notifyAll": (0,), "wait": (0, 1, 2), "clone": (0,), "finalize": (0,)}
+IFACE_SKIP = {"toString", "equals", "hashCode"}
 
 PRIM = {"java.jint": "int", "java.jlong": "long", "java.jshort": "short", "java.jbyte": "byte", "java.jchar": "char",
         "java.jfloat": "float", "java.jdouble": "double", "java.jboolean": "boolean"}
@@ -448,9 +450,7 @@ def gen_method(fn, cls, fq, pkg, class_generics, sym, seen, pad, outer_chain):
     if name.endswith("_") and keyword.iskeyword(name[:-1]):
         name = name[:-1]
     is_ctor = name == "__init__"
-    if not is_ctor and (name in OBJECT_METHODS or name.startswith("__")):
-        return ""
-    if sym["iface"] and name in IFACE_SKIP and not static:
+    if not is_ctor and name.startswith("__"):
         return ""
     if sym["enum"] and (is_ctor or name in ("values", "valueOf")):
         return ""
@@ -459,6 +459,12 @@ def gen_method(fn, cls, fq, pkg, class_generics, sym, seen, pad, outer_chain):
     args = list(fn.args.posonlyargs) + list(fn.args.args)
     if not static and args:
         args = args[1:]                                   # self
+    arity = len(args) + (1 if fn.args.vararg is not None else 0)
+    is_object_method = name in OBJECT_ARITY and arity in OBJECT_ARITY[name]
+    if not is_ctor and is_object_method:
+        return ""
+    if sym["iface"] and not static and name in IFACE_SKIP:
+        return ""
     params = []
     for i, a in enumerate(args):
         params.append(jtype(a.annotation, ctx0) + f" p{i}")

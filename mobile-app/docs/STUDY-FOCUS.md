@@ -6,7 +6,7 @@ and there is no website version of these features. The planner and Focus Mode wo
 
 * [What the student gets](#what-the-student-gets)
 * [How automatic Focus works](#how-automatic-focus-works)
-* [Permission, privacy and Google Play](#permission-privacy-and-google-play)
+* [Permissions, privacy, Play Protect and Google Play](#permissions-privacy-play-protect-and-google-play)
 * [Where the data lives](#where-the-data-lives)
 * [Android limits — read this](#android-limits--read-this)
 * [What was verified, and what was not](#what-was-verified-and-what-was-not)
@@ -31,7 +31,8 @@ and there is no website version of these features. The planner and Focus Mode wo
 
 ### Focus Mode — Settings → **Study & Productivity** → *Focus Mode*
 * **Focus Mode** switch, an **activation status** that says what is really happening (below), the switch **Automatic Study Schedule Integration**,
-  **Manage Blocked Apps**, the list of the chosen apps, the **Accessibility permission** status (*Allowed · Not allowed · On, but not running · Couldn't check*),
+  **Manage Blocked Apps**, the list of the chosen apps, the **Android permissions** section — one row for **Usage access**, one for **Display over other apps** and an
+  optional one for **Notifications**, each with *On* or a **Turn on** button, and a summary (*Allowed · Not allowed · 1 of 2 allowed · Starting… · On, but not running · Couldn't check*) —
   a short explanation, **Preview the Focus screen**, and **Clear my study & Focus data**.
 * **Blocked-apps picker** — opens the first time Focus Mode is switched on. It lists the **apps installed on the phone** (real names, real icons, categories — no
   hard-coded list), 40 at a time with *Show more*; **multi-select**, **search** (by name or package name, e.g. `com.instagram.android`), **category chips** with counts,
@@ -47,8 +48,9 @@ and there is no website version of these features. The planner and Focus Mode wo
 | Focus Mode is off | Your apps are never blocked. |
 | Choose the apps to block | On, but no app is chosen: nothing to block. |
 | Automatic blocking is off | Apps are not blocked during study sessions until the integration switch is on. |
-| App blocking is not active | The Accessibility permission is missing; **nothing is blocked, not even during a session**. A button opens Android's settings. |
-| App blocking is not running | The permission is on but Android has not started the blocker (some phones stop services to save battery). |
+| App blocking is not active | One or both of the two required switches — **Usage access**, **Display over other apps** — are off (the card names the missing one); **nothing is blocked, not even during a session**. The **Turn on** button next to each switch opens the matching Android page. |
+| Starting the app blocker… | Both switches are on and Android was just asked to start the blocker (a few seconds). Never shown as a success. |
+| App blocking is not running | Both switches are on but Android has not started the blocker (some phones stop background apps to save battery). A **Check again** button asks again. |
 | Couldn't update the app blocker | The latest plan could not be handed to the blocker, so it may block at the wrong time. |
 | Couldn't check the app blocker | The blocker did not answer. |
 | Ready for your next study session / Ready — no study session planned | Everything is in place; nothing is blocked right now. |
@@ -57,33 +59,49 @@ and there is no website version of these features. The planner and Focus Mode wo
 In a web browser (or an Android build made without the blocker) the card says *"Focus Mode needs the Android app — a web browser can't block other apps"* and its switch is disabled.
 
 ### The "Time to Focus!" screen
-When a chosen app comes to the front during an active session the blocker shows:
+When a chosen app comes to the front during an active session the blocker draws this screen over it (a full-screen window of Tech Verse Exam, shown through *Display over other apps* — not a separate app):
 
 > **Time to Focus!** — You are currently scheduled to study **Mathematics**. — Your selected distracting application is temporarily blocked. —
 > Study Session Ends At: **08:30 PM** — Stay Focused. Achieve More.
 
-*(The time is when the apps are released: the end of the whole run when sessions follow each other without a gap.)* The screen has **Open Tech Verse Exam** and **Go to Home screen** buttons; Back also goes to the home screen — never back into the blocked app — and the screen closes by itself when the session ends.
+*(The time is when the apps are released: the end of the whole run when sessions follow each other without a gap.)* The screen has **Open Tech Verse Exam** and **Go to Home screen** buttons; Back also goes to the home screen — never back into the blocked app — and the screen goes away by itself when the session ends or the student leaves the blocked app. **Preview the Focus screen** (on the card) shows it for 10 seconds with a *PREVIEW — nothing is blocked right now* badge, so it can be checked without a session.
 
 ---
 
 ## How automatic Focus works
 
-Blocking happens only when **all five** are true: ① Focus Mode is on · ② Automatic Study Schedule Integration is on · ③ at least one app is chosen · ④ the Accessibility service is enabled **and really running** · ⑤ the phone's clock is inside a study session that is not completed or removed for today.
+Blocking happens only when **all five** are true: ① Focus Mode is on · ② Automatic Study Schedule Integration is on · ③ at least one app is chosen · ④ **Usage access** and **Display over other apps** are on **and the blocker is really running** · ⑤ the phone's clock is inside a study session that is not completed or removed for today.
 
 1. Whenever the sessions or the Focus settings change (and when the app opens or returns to the front), the app hands the blocker a small **plan**: *on/off*, the chosen package names and the sessions' **rules** — date and time, weekly days, end date, completed and removed days, and the **subject as a label**. It does **not** contain titles, notes or account data.
-2. The **blocker keeps the plan on the phone** (app-private, not backed up) and evaluates it against the **phone's own clock**. It is **designed** not to need the app to be open, to reload the plan after a restart or when Android recreates the process, and to re-check at once after a time-zone, daylight-saving or manual clock change (the rules are tested on the JVM, including the 23- and 25-hour daylight-saving days; the restart behaviour has **not** been watched on a real phone yet).
-3. The Accessibility service receives only *"a window came to the front"* (the package name). If the package is one of the chosen apps and the plan says a session is running, the block screen is shown. When the session ends the apps are **released automatically**; sessions that **touch or overlap** are treated as one unbroken run, so Focus stays on with **no gap** between them, and the run's end is the release time.
+2. The **blocker keeps the plan on the phone** (app-private, not backed up) and evaluates it against the **phone's own clock**. It is **designed** not to need the app to be open: it is a small foreground service (Android shows a *"Focus Mode is on"* notice for as long as it runs), it reloads the plan after a restart or an app update (a boot receiver starts it again) and it re-checks at once after a time-zone, daylight-saving or manual clock change. The rules are tested on the JVM, including the 23- and 25-hour daylight-saving days; the restart behaviour has **not** been watched on a real phone yet.
+3. **While a session is running and the screen is on**, the blocker asks Android every half second *which app came to the front* (Android's usage-events log — a package name and a time, nothing else). If that package is one of the chosen apps and the plan says a session is running, the block screen is drawn over it. Outside sessions, and while the screen is off, nothing is asked. When the session ends the apps are **released automatically**; sessions that **touch or overlap** are treated as one unbroken run, so Focus stays on with **no gap** between them, and the run's end is the release time.
 4. **Editing** the running session, **deleting** it, **completing** it, switching Focus off, or losing the permission takes effect **immediately** (the plan is re-evaluated and re-sent; the card shows the real state reported by the blocker).
 5. Time is the phone's local time; sessions are wall-clock times ("20:00"), so a phone in another time zone sees the same plan at the same local clock time.
 
 ---
 
-## Permission, privacy and Google Play
+## Permissions, privacy, Play Protect and Google Play
 
-* **One special access: the Accessibility service**, switched on by the student in *Android Settings → Accessibility → Tech Verse Focus Mode*. The app first shows a **prominent disclosure** (what is used and why, in plain words — *"only for detecting which of the apps you selected is in the foreground and for enforcing Focus Mode"*) with **Agree** / **Not now**; only *Agree* opens Android's settings. When the student comes back, the app **re-checks the real state** and shows an accurate status.
-* **No `<uses-permission>`**, and **no `QUERY_ALL_PACKAGES`**: package visibility is declared with `<queries>` (launcher apps, home apps, Settings). The service asks only for `typeWindowStateChanged`, `canRetrieveWindowContent="false"`, no gestures, no key filtering, no screenshots. It **never reads, captures or sends** anything shown in other apps; the plugin has no network code.
-* **Google Play.** Google requires an app that uses the Accessibility API for something other than assistive technology to complete the **Permissions Declaration** in Play Console and to show the in-app disclosure described above. Whether Google *approves* a study-blocking use is Google's decision and cannot be promised here. Until then distribute the APK directly (the existing GitHub workflow does).
-* **Android 13+, APK installed outside Google Play:** Android may grey out the switch (*"Restricted setting"*). The student opens *App info → ⋮ → Allow restricted settings* once; the card explains this and has an **Open app info** button.
+### Why there is no Accessibility service (Google Play Protect)
+The first version of this feature blocked apps through an **Android Accessibility service**. When that APK was installed from the *Files* app on a real phone, **Google Play Protect refused it**:
+*"App blocked to protect your device — This app can request access to sensitive data. This can increase the risk of identity theft or financial fraud."*
+Google's published rule ([Play Protect warning guidance for developers](https://developers.google.com/android/play-protect/warning-dev-guidance)): in some countries Play Protect's *enhanced fraud protection* blocks the install of an app that comes from an internet-sideloading source (a browser, a messaging app, a file manager) when the app declares any of **`RECEIVE_SMS`, `READ_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE` or `BIND_ACCESSIBILITY_SERVICE`**.
+The earlier notes of this project only warned about Google Play's *Permissions Declaration*; they did not say that an Accessibility service also stops a sideloaded APK from installing. This section corrects that.
+
+So the blocker was rebuilt **without** an Accessibility service, on Android features that none of Google's four names covers. This **replaces the Accessibility service that the original brief asked for**: an app that cannot be installed cannot block anything. `npm test` now **fails** if any manifest of the Android build (this plugin, every other plugin, Capacitor, the generated app manifest) or any Java file of the plugin mentions one of the four, an accessibility service, a notification listener or SMS code.
+
+### What the blocker uses
+| Android feature | What it is for | What it can see |
+|---|---|---|
+| **Usage access** (`PACKAGE_USAGE_STATS`; a switch under *Settings → Apps → Special app access → Usage access* — the menu names differ a little between phones) | Learn which app came to the front | Android's usage-events log, asked for only while a session is running and the screen is on: the **package name and the time** of "app came to the front" events. Nothing on any screen. |
+| **Display over other apps** (`SYSTEM_ALERT_WINDOW`; *Special app access → Display over other apps*, on some phones called *Appear on top*) | Draw the "Time to Focus!" screen in front of a blocked app | Nothing — it only draws. |
+| A foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`) and a boot receiver (`RECEIVE_BOOT_COMPLETED`) | Keep the blocker alive, and start it again after a restart or an app update | Nothing. Both are granted at install; there is nothing to switch on. |
+| **Notifications** (`POST_NOTIFICATIONS`, optional) | Show the small *"Focus Mode is on"* notice a foreground service needs | Nothing. Blocking works without it, but Android may then hide the notice. |
+
+* **No other permission** (a test pins the exact list), and **no `QUERY_ALL_PACKAGES`**: package visibility is declared with `<queries>` (launcher apps, home apps, Settings). The blocker **never reads, captures or sends** anything shown in other apps and does not keep a history of the apps used; the plugin has no network code (a test checks that too).
+* **Disclosure first.** Before the first Android page opens, the app shows a **prominent disclosure** (what is used and why, in plain words — *"only for detecting which of the apps you selected is in the foreground and for enforcing Focus Mode"*) with **Agree** / **Not now**; only *Agree* opens Android's settings, and the second switch then opens without asking again. When the student comes back, the app **re-checks the real state** and shows an accurate status.
+* **Android 13 and newer, APK installed outside Google Play:** Android may grey out a special-access switch (*"Restricted setting"*). The student opens *App info → ⋮ → Allow restricted settings* once and tries again; the card explains this (a hint appears while a switch is missing) and has an **Open app info** button.
+* **Google Play (not needed for the APK you hand out directly).** If the app is ever published on Google Play, Google reviews it: the foreground-service type must be declared in Play Console (*App content*), and Google says all foreground-service types are subject to review and that *special use* is allowed only in limited cases; Play's permission policy page I read does not mention usage access, and it names *Display over other apps* only to say that the user must be sent to the system settings page (which is what this app does). Whether Google **approves** a study-blocking use is Google's decision and cannot be promised here.
 
 ---
 
@@ -105,10 +123,11 @@ Blocking happens only when **all five** are true: ① Focus Mode is on · ② Au
 
 ## Android limits — read this
 
-* Focus Mode is a **study aid, not a lock.** Android lets the person switch the Accessibility service off, force-stop or uninstall the app; the app **cannot prevent that** and never says it can.
-* Some phone makers' battery savers stop accessibility services; the card then says *not running* until the service is started again (switch it off and on in Accessibility settings, or restart the phone).
-* When the service (re)connects, Android does not say which app is already in front, so an app that was **already open** is caught at the next window change (or when the student leaves it and comes back).
-* Showing the block screen means the accessibility service starts an activity while another app is in front. Google's documentation of *background activity starts* does **not** list accessibility services among its exemptions, so on some Android versions or phones Android may silently refuse it. The blocker therefore waits about a second and, if the block screen did not appear, **sends the student to the home screen and shows a short message** ("Focus Mode: this app is blocked until hh:mm") — the chosen app is still taken off the screen, only the full "Time to Focus!" screen is missing. **Which of the two happens on which Android version has not been tested on a real phone** (see below).
+* Focus Mode is a **study aid, not a lock.** Android lets the person switch *Usage access* or *Display over other apps* off, force-stop or uninstall the app, pull down the notification shade, or use the system's own buttons to leave; the app **cannot prevent that** and never says it can.
+* **Not instant.** Android reports *which app came to the front* only after the fact, and the blocker asks every half second, so a chosen app can be visible for up to about a second before the "Time to Focus!" screen covers it. An app that is already open when a session starts is found in the usage-events log and covered at the first check.
+* **Phones that stop background apps.** Xiaomi / Redmi / POCO (MIUI, HyperOS), Oppo / Realme (ColorOS), Vivo (Funtouch, OriginOS), Samsung ("sleeping apps", battery optimisation), Huawei and others may stop the blocker or refuse the block screen. If blocking is flaky, allow Tech Verse Exam to **start by itself (Autostart)**, set its battery use to **No restrictions / Unrestricted**, and on Xiaomi also allow **"Display pop-up windows while running in the background"** (*App info → Other permissions*). The card says *not running* until the blocker is up again; open Tech Verse Exam or restart the phone.
+* The block screen is a window, so it cannot cover Android's status bar, notification shade or navigation buttons, and a chosen app shown in **split-screen, picture-in-picture or a floating window** may not be covered. **Settings, the dialer and other protected apps are never blocked**, so the student can always switch a permission off.
+* The two buttons on the block screen start another screen from a background service. Some phones refuse that; then the block screen stays, a short message says *"Please use your phone's Home button."*, and nothing else breaks. If the block screen itself cannot be drawn (for example *Display over other apps* was switched off a moment ago), the blocker **sends the student to the home screen and shows a short message** instead, so the chosen app is still taken off the screen.
 * Only apps that have a launcher icon are offered. Apps that must work (dialer, emergency, Settings, keyboards, launchers, this app) are never blocked.
 
 ---
@@ -119,36 +138,42 @@ Blocking happens only when **all five** are true: ① Focus Mode is on · ② Au
 | Check | Result |
 |---|---|
 | `npm run typecheck` (`tsc --noEmit`, strict) | no errors |
-| `npm test` (includes the drift check of the shared website modules, the planner / Focus rules, the JavaScript ↔ Java comparison on shared vectors, static checks of the manifest / accessibility config / resources / bridge, the Java rule tests run with `javac` + `java`, and static wiring of the screens) | **270 / 270** |
+| `npm test` (includes the drift check of the shared website modules, the planner / Focus rules, the JavaScript ↔ Java comparison on shared vectors, the Java rule tests run with `javac` + `java`, static checks of the manifests (exact permission list, the four Play Protect names), the Java sources and the bridge, and static wiring of the screens) | **280 / 280** |
+| Java compile check: all **12** plugin Java files compiled with `javac` against Android API signatures (stubs generated from the `chaquopy-stubs-android` package) — catches wrong method names, argument types and missing imports; it is **not** the Gradle build | OK (`node plugins/tve-focus-mode/jvm-tests/compile-check/run.mjs`) |
+| Java rule tests (`PolicyCheck`: schedule rules, daylight-saving days, the foreground-app tracker, JSON) | **27 passed, 0 failed** |
 | `npm run build` (Vite production build) | OK |
-| `npm run android:sync` (Capacitor sync + patch) and `node scripts/android.mjs verify-plugins` | OK — Capacitor lists `tve-focus-mode` among its plugins; a **brand-new** Android project generated from scratch (`npm ci` → `android:init`) links the plugin by itself, so the native code **survives regeneration** and no generated file is edited by hand |
-| Browser end-to-end run of the **real app code** in Chromium (`npm run test:e2e`; Android-only parts are scripted test doubles) | **248 / 248** — the 108 existing checks (exam flow, sign-in, lock/splash, admin) unchanged, plus **140 new** ones: creating, validating, overlaps, weekly repeats, day/week/upcoming/calendar, completing/editing/rescheduling/deleting, the Focus card, the app picker, the permission flow, **an evening of automatic activation/release driven by a fake clock**, editing/deleting/completing the running session, permission loss, restart behaviour, account isolation, sign-out, damaged data, offline, a full disk, another time zone, tablet, dark theme, tap sizes |
+| `npm run android:sync` (Capacitor sync + patch) and `node scripts/android.mjs verify-plugins` | OK — Capacitor lists `tve-focus-mode` among its 9 plugins; a **brand-new** Android project generated from scratch links it by itself, so the native code **survives regeneration** and no generated file is edited by hand |
+| Play Protect rule, **our side only**: every manifest of the build (the generated app, this plugin, the 8 other plugins, Capacitor) and every Java file was scanned for `RECEIVE_SMS`, `READ_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE`, `BIND_ACCESSIBILITY_SERVICE` | none found (the Gradle libraries that Firebase and AndroidX add during the build could not be opened here) |
+| Browser end-to-end run of the **real app code** in Chromium (`npm run test:e2e`; Android-only parts are scripted test doubles) | **260 / 260** — the 108 existing checks (exam flow, sign-in, lock/splash, admin; one old timing test was made deterministic) plus **152** planner and Focus checks: creating, validating, overlaps, weekly repeats, day/week/upcoming/calendar, completing/editing/rescheduling/deleting, the Focus card, the app picker, **the two-switch permission flow (one switch, both, starting, not running, notifications)**, **an evening of automatic activation/release driven by a fake clock**, editing/deleting/completing the running session, permission loss, restart behaviour, account isolation, sign-out, damaged data, offline, a full disk, another time zone, tablet, dark theme, tap sizes |
 | Scope: `diff -rq` against the uploaded project | **no difference outside `mobile-app/`** (website, root workflow and Firebase rules are byte-identical) |
 
 **NOT verified — do not assume these work until you have tried them:**
 * **No APK was built.** The sandbox this was written in has no Android SDK and cannot reach Google's/Maven's build servers, so the Gradle build did not run (the project's GitHub *Android APK* workflow is the first real build).
-* **Native blocking was NOT tested on a real phone or an emulator.** The Java was compiled only against hand-written API-signature stubs, its pure rules were run on the JVM, and its manifest/resources/bridge were checked statically. The browser tests use a *scripted stand-in* for the plugin; they prove the app's screens, rules and the hand-over of the plan, **not** that Android really shows the block screen.
-* Not run on a device: the accessibility service lifecycle, starting the block screen from the service, behaviour after a reboot, OEM battery savers, Android 13+ "Restricted setting".
+* **Google Play Protect's decision on the new APK was not tested** (no phone). The change follows Google's published rule — the new build has none of the four flagged permissions — but only installing it shows whether this phone accepts it. Another Play Protect rule could still say no; if it does, report the exact words shown on the screen.
+* **Native blocking was NOT tested on a real phone or an emulator.** The Java compiled only against API-signature stubs, its pure rules were run on the JVM, and its manifest/bridge were checked statically. The browser tests use a *scripted stand-in* for the plugin; they prove the app's screens, rules and the hand-over of the plan, **not** that Android really shows the block screen.
+* Not run on a device: the foreground service on Android 14/15 (type *special use*), reading the usage-events log, drawing the block screen, behaviour after a reboot or an app update, OEM battery savers, Android 13+ "Restricted setting".
 * An independent code review by separate reviewers was attempted but could not be completed (usage limit); the review that was done is the author's own.
 
 ---
 
 ## Test it on a phone (checklist)
 
-1. Build a debug APK (`npm run android:debug`, or the GitHub **Android APK** workflow) and install it. Sign in as a student.
+1. Build a debug APK (`npm run android:debug`, or the GitHub **Android APK** workflow) and install it from the *Files* app. **Play Protect must not say "App blocked to protect your device".** If it shows any message, write down the exact words. Sign in as a student.
 2. **Home** shows the *Study Planner* card → open it → *Create Study Plan* → add a session that **covers the current time** (e.g. now → +30 min, subject "Mathematics").
 3. **Settings → Study & Productivity → Focus Mode** → switch on → in the picker choose a harmless app (e.g. Chrome, a game) → *Done*.
-4. The card must say **App blocking is not active** (permission missing). Tap **Allow in Accessibility settings** → read the disclosure → **Agree**.
-5. In Android: *Accessibility → Tech Verse Focus Mode* → on. (Android 13+ sideloaded: if greyed out, *App info → ⋮ → Allow restricted settings* first.) Return to Tech Verse.
-6. The card must now say **Focus is active — Blocking 1 app until hh:mm · Mathematics**.
-7. Open the chosen app → the **Time to Focus!** screen appears (subject, end time, "Stay Focused. Achieve More."). Open an app you did **not** choose, Settings and the dialer → they open normally.
-8. Press Home, wait (or edit the session's end time to 2 minutes from now): when the session ends the chosen app **opens normally** again.
-9. Create two sessions back to back (e.g. 10:00–10:05, 10:05–10:10): the chosen app stays blocked across 10:05 with no gap.
-10. During a session: edit it, delete it, mark it completed → blocking stops at once. Turn the Accessibility service off → the card says **not active / not allowed**.
-11. Close Tech Verse from Recents and, separately, restart the phone during a session → blocking continues (after a restart Android starts the service by itself; check the card says active).
-12. Sign out → the chosen app opens normally; sign in as another account → no sessions of the first account are visible.
+4. The card must say **App blocking is not active** and name the two switches. Tap **Turn on** next to **Usage access** → read the disclosure → **Agree** → in Android's list tap **Tech Verse Exam** → switch on → press Back until you are in Tech Verse.
+5. The card must now say **1 of 2 allowed**. Tap **Turn on** next to **Display over other apps** → **Tech Verse Exam** → allow → Back. (Android 13+: if a switch is greyed out, tap **Open app info** on the card → ⋮ → *Allow restricted settings*, then try again.) Optional: turn on **Notifications**.
+6. The card must now say **Focus is active — Blocking 1 app until hh:mm · Mathematics**, and Android shows the small **Focus Mode is on** notice.
+7. Tap **Preview the Focus screen** → the "Time to Focus!" screen appears for 10 seconds with the *PREVIEW* badge.
+8. Open the chosen app → within about a second the **Time to Focus!** screen covers it (subject, end time, "Stay Focused. Achieve More."). Try **Go to Home screen**, **Open Tech Verse Exam** and Back. Open an app you did **not** choose, Settings and the dialer → they open normally.
+9. Press Home, wait (or edit the session's end time to 2 minutes from now): when the session ends the chosen app **opens normally** again.
+10. Create two sessions back to back (e.g. 10:00–10:05, 10:05–10:10): the chosen app stays blocked across 10:05 with no gap.
+11. During a session: edit it, delete it, mark it completed → blocking stops at once. Turn **Usage access** (or **Display over other apps**) off in Android → the card says **not active** and names the switch.
+12. Swipe Tech Verse away from Recents during a session, and separately restart the phone → blocking should continue (after a restart the notice comes back by itself; check the card says active). Some phones stop the blocker when the app is swiped away — if so, write down the phone model.
+13. If blocking is flaky on Xiaomi, Oppo, Vivo, Samsung or Huawei: allow *Autostart*, set the app's battery use to *No restrictions*, and on Xiaomi allow *Display pop-up windows while running in the background* (see the limits above).
+14. Sign out → the chosen app opens normally; sign in as another account → no sessions of the first account are visible.
 
-Please report anything that differs — especially steps 7, 8 and 11, which are the ones that only a real device can confirm.
+Please report anything that differs — especially steps 1, 8 and 12, which are the ones that only a real device can confirm.
 
 ---
 
@@ -160,5 +185,5 @@ Please report anything that differs — especially steps 7, 8 and 11, which are 
 | Focus rules, status, hand-over to the blocker | `src/core/focus/{apps,prefs,schedule,native,status,sync,icons}.ts` |
 | State | `src/state/study.tsx` (one provider around the app: sessions, Focus prefs, clock, blocker status) |
 | Screens | `src/pages/student/StudyPlanner.tsx` (route `/study`), `src/ui/study/*`, `src/ui/focus/*`; wired into `App.tsx`, `pages/student/Home.tsx`, `pages/student/Settings.tsx`; styles appended to `ui/theme.css`; `Sheet` got an optional `tall` prop in `ui/kit.tsx` |
-| Native plugin | `plugins/tve-focus-mode/` (Capacitor plugin, 9 Java classes, manifest, resources, README, JVM tests) — linked by `"tve-focus-mode": "file:plugins/tve-focus-mode"`; `scripts/android.mjs` gained the read-only `verify-plugins` step |
+| Native plugin | `plugins/tve-focus-mode/` (Capacitor plugin, 12 Java classes — rules, foreground-app tracker, foreground service, block-screen overlay, permission checks, bridge — a manifest, README, JVM tests; no resource files) — linked by `"tve-focus-mode": "file:plugins/tve-focus-mode"`; `scripts/android.mjs` gained the read-only `verify-plugins` step |
 | Tests | `tests/study-*.test.ts`, `tests/focus-*.test.ts`, `tests/native-*.test.ts`, `tests/android-focus-link.test.ts`, `tests/study-ui-static.test.ts`, browser suite `tests/e2e/study_focus.py` |

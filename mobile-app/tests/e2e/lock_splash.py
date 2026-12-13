@@ -291,7 +291,9 @@ def run(browser, h):
     shot(page, "07-lock-after-background")
     page.click("button:has-text('Try again')"); page.wait_for_selector(".lockscreen", state="detached", timeout=5000)
     check("Lifecycle 3 · fingerprint again → the same screens are back, nothing was rebuilt", page.locator("text=Physics Live").is_visible() and app.get_attribute("data-locked") is None and app.get_attribute("inert") is None)
-    page.evaluate("window.__APP_EMIT__('appStateChange', { isActive: false })"); page.clock.fast_forward(3_500); page.wait_for_timeout(200)
+    page.evaluate("window.__APP_EMIT__('appStateChange', { isActive: false })"); page.wait_for_selector(".lockcover", state="attached", timeout=3000)
+    page.wait_for_timeout(150)  # real time: lets React run the effect that arms the 3 s safety timer BEFORE the fake clock jumps (without this the test raced the app)
+    page.clock.fast_forward(3_500); page.wait_for_timeout(200)
     check("Lifecycle 4 · even if the 'back in front' event is missed, the cover can never get stuck", page.locator(".lockcover").count() == 0 and page.locator(".lockscreen").count() == 0)
     check("Lifecycle 5 · no runtime errors", not errs, "; ".join(errs)[:300]); ctx.close()
 

@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         Package visibility (Android 11+): the picker lists the apps that have a launcher icon, and the blocker needs to know the phone's home
@@ -19,32 +20,48 @@
         </intent>
     </queries>
 
-    <!-- No <uses-permission> is needed. The one special access — the Accessibility Service — is switched on by the student in Android's Accessibility settings. -->
+    <!--
+        What Focus Mode asks for — and, just as important, what it does not.
+
+        Special access, switched on by the student in Android Settings (nothing is granted automatically):
+          • PACKAGE_USAGE_STATS    "Usage access"            — to learn which app is in front (the app's name only; no screen content).
+          • SYSTEM_ALERT_WINDOW    "Display over other apps" — to put the "Time to Focus!" screen in front of an app the student chose to block.
+        Ordinary permissions (granted at install time):
+          • FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE — the blocker is a foreground service with a visible "Focus Mode is on" notice.
+          • RECEIVE_BOOT_COMPLETED — to start the blocker again after the phone restarts.
+          • POST_NOTIFICATIONS     — so that notice can be shown on Android 13+ (optional; blocking works without it).
+
+        Deliberately NOT used: BIND_ACCESSIBILITY_SERVICE, BIND_NOTIFICATION_LISTENER_SERVICE, RECEIVE_SMS, READ_SMS. Google Play Protect refuses to
+        install an app from outside the Play Store (a browser, a file manager, a chat app) when it asks for any of these. A test keeps them out.
+    -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application>
 
-        <!-- The blocker. Events: only "window state changed" (which app came to the front). It cannot read what is on the screen of other apps. -->
+        <!-- The blocker: only runs while apps are chosen and both switches are on; watches the app in front only while a study session runs. -->
         <service
-            android:name="com.techverse.focusmode.FocusAccessibilityService"
-            android:exported="true"
-            android:label="@string/tvf_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/tvf_accessibility_service" />
+            android:name="com.techverse.focusmode.FocusMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Focus Mode: while a study session is running, notices which app the student opened and shows the Time to Focus screen over the apps the student chose to block." />
         </service>
 
-        <!-- The "Time to Focus!" screen. Its own task, kept out of Recents, never started by other apps. -->
-        <activity
-            android:name="com.techverse.focusmode.BlockActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity=""
-            android:theme="@style/TveFocusBlockTheme" />
+        <!-- Starts the blocker again after the phone restarts or the app is updated. Only the system can send these two broadcasts. -->
+        <receiver
+            android:name="com.techverse.focusmode.FocusBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

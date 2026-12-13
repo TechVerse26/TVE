@@ -1,6 +1,6 @@
 // Optional developer check — NOT part of the app build and not run by `npm test`.
 //
-// Compiles the plugin's Android-dependent Java (FocusEngine, FocusAccessibilityService, BlockActivity, AppCatalog, FocusModePlugin …) with
+// Compiles the plugin's Android-dependent Java (FocusEngine, FocusMonitorService, BlockOverlay, FocusBootReceiver, AppCatalog, FocusModePlugin …) with
 // javac against the *signatures of the real Android API*, for machines that have no Android SDK (Gradle needs one; this needs only a JDK,
 // Python and network access to PyPI). It catches typos, wrong method names / argument types, bad overrides and missing imports — the things
 // that would otherwise only show up when the APK is built. It does NOT run anything, and it cannot check resources or the manifest.

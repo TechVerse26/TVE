@@ -1,7 +1,8 @@
 // Focus Mode — static checks of the native plugin's files. They can't show that Android runs the blocker (that needs a phone), but they hold
-// the promises that can be checked from the files alone: the manifest asks for no more than it needs, the accessibility service is configured
-// to see as little as possible, the native code never reads other apps' content or opens the network, and the JavaScript and Java halves of the
-// bridge use the same method and field names (a typo in either would otherwise only show up on a phone, as "permission not allowed" forever).
+// the promises that can be checked from the files alone: the manifest asks for no more than it needs — and in particular for none of the
+// permissions that make Google Play Protect refuse to install an app from outside the Play Store — the native code reads only the name of the
+// app in front, never other apps' content, never opens the network, and the JavaScript and Java halves of the bridge use the same method and
+// field names (a typo in either would otherwise only show up on a phone, as "permission not allowed" forever).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -21,13 +22,30 @@ const stripJavaComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").repl
 const javaSource = (name: string) => stripJavaComments(read(join(javaDir, name)));
 
 // ---------------------------------------------------------------------------------------------------------------- manifest
-test("manifest: package visibility through <queries> only; no permissions requested; exactly one service and one activity", () => {
-  const m = stripXmlComments(read(join(main, "AndroidManifest.xml")));
+const manifestText = () => stripXmlComments(read(join(main, "AndroidManifest.xml")));
+
+/**
+ * What Focus Mode may ask Android for — and nothing else. PACKAGE_USAGE_STATS ("Usage access") and SYSTEM_ALERT_WINDOW ("Display over other
+ * apps") are special access that the student switches on in Android Settings; the rest are ordinary permissions granted at install time.
+ */
+const EXPECTED_PERMISSIONS = [
+  "android.permission.FOREGROUND_SERVICE",
+  "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+  "android.permission.PACKAGE_USAGE_STATS",
+  "android.permission.POST_NOTIFICATIONS",
+  "android.permission.RECEIVE_BOOT_COMPLETED",
+  "android.permission.SYSTEM_ALERT_WINDOW",
+];
+
+test("manifest: package visibility through <queries> only; exactly the permissions Focus Mode needs; one service, one receiver, no screens", () => {
+  const m = manifestText();
   assert.ok(!/QUERY_ALL_PACKAGES/.test(m), "no unrestricted package visibility");
-  assert.ok(!/<uses-permission/.test(m), "the plugin asks for no permission (Accessibility is switched on by the student in Android Settings)");
+  const permissions = [...m.matchAll(/<uses-permission\b[^>]*android:name="([^"]+)"/g)].map((x) => x[1]).sort();
+  assert.deepEqual(permissions, EXPECTED_PERMISSIONS, "the plugin asks for exactly these — nothing more");
+  assert.equal((m.match(/<uses-permission/g) ?? []).length, EXPECTED_PERMISSIONS.length, "no other kind of permission element either");
   assert.equal((m.match(/<service\b/g) ?? []).length, 1);
-  assert.equal((m.match(/<activity\b/g) ?? []).length, 1);
-  assert.equal((m.match(/<(receiver|provider)\b/g) ?? []).length, 0, "no receivers or providers are declared (the clock receivers are registered by the service while it runs)");
+  assert.equal((m.match(/<receiver\b/g) ?? []).length, 1);
+  assert.equal((m.match(/<(activity|activity-alias|provider)\b/g) ?? []).length, 0, "no screens of its own: the block screen is a window that the service draws");
   const queries = /<queries>([\s\S]*?)<\/queries>/.exec(m);
   assert.ok(queries, "<queries> is declared");
   const intents = (queries![1].match(/<intent>[\s\S]*?<\/intent>/g) ?? []).map((i) => i.replace(/\s+/g, " "));
@@ -37,36 +55,91 @@ test("manifest: package visibility through <queries> only; no permissions reques
   assert.ok(intents.some((i) => i.includes("android.settings.SETTINGS")));
 });
 
-test("manifest: the service is bound by the system only and points at the minimal accessibility config; the block screen is private", () => {
-  const m = stripXmlComments(read(join(main, "AndroidManifest.xml")));
+test("manifest: the service is private, typed as a foreground service and explains itself; the boot receiver hears exactly two system broadcasts", () => {
+  const m = manifestText();
   const service = /<service\b[\s\S]*?<\/service>/.exec(m)![0];
-  assert.match(service, /android:name="com\.techverse\.focusmode\.FocusAccessibilityService"/);
-  assert.match(service, /android:permission="android\.permission\.BIND_ACCESSIBILITY_SERVICE"/);
-  assert.match(service, /android:exported="true"/, "the system binds to it, so it must be exported — the BIND permission is what keeps everyone else out");
-  assert.match(service, /<action android:name="android\.accessibilityservice\.AccessibilityService"\s*\/>/);
-  assert.match(service, /android:resource="@xml\/tvf_accessibility_service"/);
-  const activity = /<activity\b[\s\S]*?\/>/.exec(m)![0];
-  assert.match(activity, /android:name="com\.techverse\.focusmode\.BlockActivity"/);
-  assert.match(activity, /android:exported="false"/, "other apps can't open the block screen");
-  assert.match(activity, /android:excludeFromRecents="true"/);
-  assert.ok(existsSync(join(javaDir, "FocusAccessibilityService.java")) && existsSync(join(javaDir, "BlockActivity.java")), "the declared classes exist");
+  assert.match(service, /android:name="com\.techverse\.focusmode\.FocusMonitorService"/);
+  assert.match(service, /android:exported="false"/, "no other app can start it or bind to it");
+  assert.match(service, /android:foregroundServiceType="specialUse"/);
+  assert.ok(!/android:permission=/.test(service), "it is an ordinary service, not a system-bound one of any kind (no BIND_… permission)");
+  assert.ok(!/<intent-filter/.test(service), "nothing can start it with an intent");
+  const subtype = /<property\s+android:name="android\.app\.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\s+android:value="([^"]+)"/.exec(service);
+  assert.ok(subtype && subtype[1].length > 40, "the special-use subtype says what the service is for");
+  const receiver = /<receiver\b[\s\S]*?<\/receiver>/.exec(m)![0];
+  assert.match(receiver, /android:name="com\.techverse\.focusmode\.FocusBootReceiver"/);
+  assert.match(receiver, /android:exported="false"/, "only the system's own broadcasts reach it");
+  assert.deepEqual([...receiver.matchAll(/<action android:name="([^"]+)"/g)].map((x) => x[1]).sort(), ["android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED"]);
+  for (const c of ["FocusMonitorService", "FocusBootReceiver", "BlockOverlay"]) assert.ok(existsSync(join(javaDir, `${c}.java`)), `${c}.java exists`);
 });
 
-test("accessibility config: only 'a window came to the front', no content, no gestures, no key filtering — and not declared as an accessibility tool", () => {
-  const x = stripXmlComments(read(join(main, "res", "xml", "tvf_accessibility_service.xml")));
-  const attr = (name: string) => new RegExp(`android:${name}="([^"]*)"`).exec(x)?.[1];
-  assert.equal(attr("accessibilityEventTypes"), "typeWindowStateChanged", "no clicks, no typing, no text changes, no notifications");
-  assert.equal(attr("canRetrieveWindowContent"), "false", "the service cannot read what is inside other apps");
-  assert.equal(attr("isAccessibilityTool"), "false", "a productivity tool must not pose as an assistive technology (Google Play's accessibility policy)");
-  assert.equal(attr("accessibilityFlags"), "flagDefault");
-  for (const never of ["canPerformGestures", "canRequestFilterKeyEvents", "canRequestTouchExplorationMode", "canRequestEnhancedWebAccessibility", "canTakeScreenshot", "canControlMagnification", "canRequestFingerprintGestures"]) {
-    assert.ok(!x.includes(never), `${never} must not be requested`);
+test("the plugin needs no resource files: the manifest refers to none, and there is no res/ folder (the screens are drawn in code)", () => {
+  assert.ok(!/@(string|xml|style|color|drawable|mipmap|dimen|layout)\//.test(manifestText()), "the manifest refers to no resource");
+  assert.ok(!existsSync(join(main, "res")), "no res/ folder");
+  for (const f of javaFiles) assert.ok(!/(?<![\w.])R\.(string|xml|style|color|drawable|layout|id|mipmap|dimen)\b/.test(javaSource(f)), `${f} refers to none of the app's own resources (the phone's own android.R.* are fine)`);
+});
+
+// ---------------------------------------------------------------------------------------------------------------- Google Play Protect
+/**
+ * In some countries Google Play Protect refuses to install an app that comes from outside the Play Store (a browser, a file manager, a chat
+ * app) when the app asks for any of these: "App blocked to protect your device", with no "Install anyway". The first version of Focus Mode
+ * used an Accessibility Service and was stopped by exactly that on a student's phone. Google's list:
+ * https://developers.google.com/android/play-protect/warning-dev-guidance
+ */
+export const PLAY_PROTECT_FLAGGED = ["RECEIVE_SMS", "READ_SMS", "BIND_NOTIFICATION_LISTENER_SERVICE", "BIND_ACCESSIBILITY_SERVICE"] as const;
+
+/** The flagged permissions a manifest asks for — as a <uses-permission…> or as a component's android:permission. Comments and entries that remove one don't count. */
+export function flaggedPermissions(manifest: string): string[] {
+  const found = new Set<string>();
+  for (const tag of stripXmlComments(manifest).match(/<[A-Za-z][\w:.-]*\b[^>]*>/g) ?? []) {
+    if (/tools:node\s*=\s*"remove"/.test(tag)) continue;
+    for (const m of tag.matchAll(/android:(?:name|permission)\s*=\s*"android\.permission\.([A-Z_]+)"/g)) {
+      if ((PLAY_PROTECT_FLAGGED as readonly string[]).includes(m[1])) found.add(m[1]);
+    }
   }
-  assert.ok(attr("description") === "@string/tvf_service_description");
-  const strings = read(join(main, "res", "values", "tvf_strings.xml"));
-  const description = /name="tvf_service_description">([^<]*)</.exec(strings)?.[1] ?? "";
-  assert.match(description, /never reads what is inside other apps/i, "the text shown in Android Settings says what the service does and doesn't do");
-  assert.match(description, /nothing leaves your phone/i);
+  return [...found].sort();
+}
+
+test("Play Protect check: the checker catches each flagged permission however it is declared, and ignores a comment or an entry that removes it", () => {
+  for (const name of PLAY_PROTECT_FLAGGED) {
+    assert.deepEqual(flaggedPermissions(`<manifest><uses-permission android:name="android.permission.${name}"/></manifest>`), [name], name);
+    assert.deepEqual(flaggedPermissions(`<manifest><uses-permission-sdk-23\n  android:name="android.permission.${name}" /></manifest>`), [name], `${name} (sdk-23 form, split over lines)`);
+    assert.deepEqual(flaggedPermissions(`<manifest><application><service android:name="x.Y" android:permission="android.permission.${name}"/></application></manifest>`), [name], `${name} as a service's permission`);
+    assert.deepEqual(flaggedPermissions(`<manifest><!-- ${name}: only mentioned in a comment --></manifest>`), [], `${name} in a comment is not an ask`);
+    assert.deepEqual(flaggedPermissions(`<manifest xmlns:tools="t"><uses-permission android:name="android.permission.${name}" tools:node="remove"/></manifest>`), [], `${name} being removed`);
+  }
+  assert.deepEqual(flaggedPermissions(`<manifest><uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/></manifest>`), []);
+  assert.deepEqual(flaggedPermissions(`<manifest><uses-permission android:name="android.permission.READ_SMS"/><uses-permission android:name="android.permission.RECEIVE_SMS"/></manifest>`), ["READ_SMS", "RECEIVE_SMS"]);
+});
+
+/** Every manifest an Android build of this app merges that is available here: this plugin, each Capacitor plugin, Capacitor itself, and the app project if it exists. */
+function manifestsOfTheBuild(): string[] {
+  const out = [join(main, "AndroidManifest.xml")];
+  const app = JSON.parse(read(join(root, "package.json"))) as { dependencies?: Record<string, string> };
+  for (const name of Object.keys(app.dependencies ?? {})) {
+    const dir = join(root, "node_modules", name);
+    const meta = join(dir, "package.json");
+    if (!existsSync(meta)) continue;
+    const src = (JSON.parse(read(meta)) as { capacitor?: { android?: { src?: string } } }).capacitor?.android?.src;
+    const f = src ? join(dir, src, "src", "main", "AndroidManifest.xml") : "";
+    if (f && existsSync(f)) out.push(f);
+  }
+  for (const f of [join(root, "node_modules", "@capacitor", "android", "capacitor", "src", "main", "AndroidManifest.xml"), join(root, "android", "app", "src", "main", "AndroidManifest.xml")]) {
+    if (existsSync(f)) out.push(f);
+  }
+  return [...new Set(out)];
+}
+
+test("Play Protect: no manifest of the Android build asks for SMS access, a notification listener or an accessibility service", () => {
+  const files = manifestsOfTheBuild();
+  assert.ok(files.length >= 6, `manifests found: ${files.length} (run npm ci first if this is low)`);
+  assert.ok(files.some((f) => f.includes("capacitor-biometric-auth")) && files.some((f) => f.includes(`${join("@capacitor", "push-notifications")}`)), "the third-party and push plugins were looked at");
+  for (const f of files) assert.deepEqual(flaggedPermissions(read(f)), [], `${f} asks for a permission that makes Google Play Protect refuse the install`);
+});
+
+test("Play Protect: the native code has no accessibility service, notification listener or SMS code, and ships no accessibility config", () => {
+  const banned = /\bAccessibilityService\b|\bAccessibilityEvent\b|\bNotificationListenerService\b|BIND_ACCESSIBILITY_SERVICE|BIND_NOTIFICATION_LISTENER_SERVICE|\bRECEIVE_SMS\b|\bREAD_SMS\b|SMS_RECEIVED|accessibilityservice/;
+  for (const f of javaFiles) assert.ok(!banned.test(javaSource(f)), `${f} must not use an accessibility service, a notification listener or SMS`);
+  assert.ok(!existsSync(join(main, "res", "xml", "tvf_accessibility_service.xml")) && !existsSync(join(javaDir, "FocusAccessibilityService.java")) && !existsSync(join(javaDir, "BlockActivity.java")));
 });
 
 // ---------------------------------------------------------------------------------------------------------------- the XML files
@@ -158,45 +231,22 @@ test("the XML checker itself: catches what Android's resource compiler refuses (
   for (const [src, re] of bad) assert.ok(xmlProblems(src).some((p) => re.test(p)), `${JSON.stringify(src)} → ${JSON.stringify(xmlProblems(src))}`);
 });
 
-test("every XML file of the plugin (manifest, accessibility config, resources) is well-formed", () => {
-  const files = [join(main, "AndroidManifest.xml"), ...xmlFiles(join(main, "res"))];
-  assert.ok(files.length >= 5, files.join(", "));
-  for (const f of files) assert.deepEqual(xmlProblems(read(f)), [], f);
-});
-
-test("resources: everything the manifest and the XML files refer to is defined, and text resources are escaped the way aapt2 wants", () => {
-  const files = [join(main, "AndroidManifest.xml"), ...xmlFiles(join(main, "res"))];
-  const defined = new Set<string>();
-  for (const f of xmlFiles(join(main, "res", "values"))) {
-    for (const m of read(f).matchAll(/<(string|color|style|dimen|bool|integer)\s+name="([^"]+)"/g)) defined.add(`${m[1]}/${m[2]}`);
-  }
-  for (const f of xmlFiles(join(main, "res", "xml"))) defined.add(`xml/${f.split(/[\\/]/).pop()!.replace(/\.xml$/, "")}`);
-  const used = new Set<string>();
-  for (const f of files) {
-    for (const m of stripXmlComments(read(f)).matchAll(/"@(string|color|style|dimen|bool|integer|xml)\/([^"]+)"|>@(color|string|dimen)\/([^<]+)</g)) used.add(`${m[1] ?? m[3]}/${m[2] ?? m[4]}`);
-  }
-  assert.ok(used.size >= 5, `references found: ${[...used].join(", ")}`);
-  assert.deepEqual([...used].filter((u) => !defined.has(u)), [], "a resource is used but not defined");
-  for (const f of xmlFiles(join(main, "res", "values"))) {
-    for (const m of stripXmlComments(read(f)).matchAll(/<string\s+name="([^"]+)">([^<]*)</g)) {
-      assert.ok(!/(^|[^\\])'/.test(m[2]) || /^".*"$/s.test(m[2].trim()), `${m[1]}: an apostrophe must be written \\' (aapt2 refuses a bare one)`);
-    }
-    for (const m of read(f).matchAll(/<color\s+name="([^"]+)">([^<]*)</g)) assert.match(m[2].trim(), /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/, `${m[1]} is a colour`);
-  }
+test("the plugin's manifest is well-formed XML", () => {
+  assert.deepEqual(xmlProblems(read(join(main, "AndroidManifest.xml"))), [], "AndroidManifest.xml");
 });
 
 // ---------------------------------------------------------------------------------------------------------------- what the native code may and may not do
 test("native code: never reads other apps' content, never opens the network, never runs programs or changes phone settings", () => {
-  assert.ok(javaFiles.length >= 9, `the plugin's classes: ${javaFiles.join(", ")}`);
+  assert.ok(javaFiles.length >= 11, `the plugin's classes: ${javaFiles.join(", ")}`);
   const forbidden: [RegExp, string][] = [
     [/AccessibilityNodeInfo|getRootInActiveWindow|getWindows\s*\(|getSource\s*\(|findFocus|getContentDescription|getViewIdResourceName/, "reads what is on another app's screen"],
     [/\.getText\s*\(\s*\)/, "reads event text"],
-    [/dispatchGesture|takeScreenshot|performAction\s*\(/, "acts inside other apps"],
+    [/dispatchGesture|takeScreenshot|performAction\s*\(|performGlobalAction/, "acts inside other apps"],
     [/java\.net\.|HttpURLConnection|HttpsURLConnection|okhttp|\bSocket\b|WebView|URLConnection|android\.net\.http/, "network"],
     [/Runtime\.getRuntime|ProcessBuilder|\.exec\s*\(/, "runs programs"],
     [/Settings\.(Secure|Global|System)\.put|WRITE_SECURE_SETTINGS|DevicePolicyManager|killBackgroundProcesses|forceStopPackage|setComponentEnabledSetting|setApplicationEnabledSetting|PackageInstaller|deletePackage/, "changes phone settings or other apps"],
-    [/UsageStatsManager|getRunningTasks|getRunningAppProcesses|getInstalledApplications|getInstalledPackages|MediaProjection/, "uses a more intrusive API than needed"],
-    [/ContactsContract|CallLog|SmsManager|Telephony|LocationManager|android\.hardware\.camera|MediaRecorder|AudioRecord/, "touches personal data"],
+    [/getRunningTasks|getRunningAppProcesses|getInstalledApplications|getInstalledPackages|MediaProjection|getRecentTasks/, "uses a more intrusive API than needed"],
+    [/ContactsContract|CallLog|SmsManager|Telephony|LocationManager|android\.hardware\.camera|MediaRecorder|AudioRecord|ClipboardManager/, "touches personal data"],
   ];
   for (const f of javaFiles) {
     const src = javaSource(f);
@@ -204,13 +254,31 @@ test("native code: never reads other apps' content, never opens the network, nev
   }
 });
 
-test("native code: the service listens for window changes only, and the only global action it ever performs is 'go home'", () => {
-  const svc = javaSource("FocusAccessibilityService.java");
-  assert.match(svc, /TYPE_WINDOW_STATE_CHANGED/);
-  assert.ok(!/TYPE_WINDOW_CONTENT_CHANGED|TYPE_VIEW_|TYPE_NOTIFICATION|TYPE_WINDOWS_CHANGED/.test(svc), "no other event types are handled");
-  const actions = [...svc.matchAll(/performGlobalAction\s*\(\s*([^)]*?)\s*\)/g)].map((m) => m[1]);
-  assert.ok(actions.length >= 1);
-  assert.deepEqual([...new Set(actions)], ["GLOBAL_ACTION_HOME"]);
+test("usage data: only Android's event log is asked (queryEvents), only 'an activity came to the front' is used, and only by the monitor service", () => {
+  for (const f of javaFiles) {
+    if (f !== "FocusMonitorService.java") assert.ok(!/UsageStatsManager|UsageEvents|queryEvents/.test(javaSource(f)), `${f} must not read usage data`);
+  }
+  const svc = javaSource("FocusMonitorService.java");
+  assert.match(svc, /\.queryEvents\(/);
+  assert.ok(!/queryUsageStats|queryAndAggregateUsageStats|queryEventStats|queryConfigurations|getAppStandbyBucket|queryEventsForSelf|\bUsageStats\b/.test(svc), "no aggregated usage statistics, no history");
+  const used = [...svc.matchAll(/UsageEvents\.Event\.(\w+)/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(used)], ["ACTIVITY_RESUMED"], "the one record type used is 'an activity came to the front'");
+  // what is kept from those records is one package name and one time (ForegroundTracker), nothing is written anywhere
+  const tracker = javaSource("ForegroundTracker.java");
+  assert.ok(!/File|Stream|SharedPreferences|Log\./.test(tracker), "the tracker keeps its answer in memory only, and does not log it");
+  assert.ok(!/File(Output|Writer)|openFileOutput|SharedPreferences|getSharedPreferences|SQLite/.test(svc), "the monitor service stores nothing");
+});
+
+test("native code: the only screens it opens are three Settings pages, this app's info page, the home screen and this app — and it hears only the system's own broadcasts", () => {
+  const actions = new Set<string>();
+  for (const f of javaFiles) for (const m of javaSource(f).matchAll(/\b(?:Settings|Intent)\.(ACTION_[A-Z_]+)/g)) actions.add(m[1]);
+  assert.deepEqual([...actions].sort(), [
+    "ACTION_APPLICATION_DETAILS_SETTINGS", "ACTION_APP_NOTIFICATION_SETTINGS", "ACTION_BOOT_COMPLETED", "ACTION_DATE_CHANGED", "ACTION_MAIN",
+    "ACTION_MANAGE_OVERLAY_PERMISSION", "ACTION_MY_PACKAGE_REPLACED", "ACTION_SCREEN_ON", "ACTION_SETTINGS", "ACTION_TIMEZONE_CHANGED", "ACTION_TIME_CHANGED",
+    "ACTION_USAGE_ACCESS_SETTINGS", "ACTION_USER_PRESENT",
+  ].sort());
+  // the clock receiver is registered for the system only
+  assert.match(javaSource("FocusMonitorService.java"), /RECEIVER_NOT_EXPORTED/);
 });
 
 test("native code: this app's own package name is never hard-coded outside the static never-blocked list (APP_ID can be changed at build time)", () => {
@@ -254,14 +322,14 @@ const putKeys = (block: string) => [...block.matchAll(/\.put\("(\w+)"/g)].map((m
 
 test("bridge: every @PluginMethod in Java is used by the TypeScript wrapper, and the wrapper calls nothing Java doesn't have", async () => {
   const javaMethods = [...pluginJava.matchAll(/@PluginMethod\s+public void (\w+)\(/g)].map((m) => m[1]).sort();
-  assert.deepEqual(javaMethods, ["clearSnapshot", "getIcons", "getStatus", "listApps", "openAccessibilitySettings", "openAppSettings", "previewBlockScreen", "setSnapshot"]);
+  assert.deepEqual(javaMethods, ["clearSnapshot", "getIcons", "getStatus", "listApps", "openAppSettings", "openNotificationSettings", "openOverlaySettings", "openUsageAccessSettings", "previewBlockScreen", "setSnapshot"]);
   const called = new Set<string>();
   const proxy = new Proxy({}, {
     get: (_t, name: string) => name === "addListener" ? async () => ({ remove: async () => {} }) : async (arg?: unknown) => { called.add(name); return name === "getIcons" ? { icons: {} } : arg === undefined ? {} : {}; },
   }) as unknown as FocusPlugin;
   const n = createFocusNative({ plugin: () => proxy, available: () => true });
   await n.status(); await n.setPlan("{}"); await n.clearPlan(); await n.listApps(); await n.icons(["a.b"]);
-  await n.openAccessibilitySettings(); await n.openAppSettings(); await n.previewBlockScreen();
+  await n.openUsageAccessSettings(); await n.openOverlaySettings(); await n.openNotificationSettings(); await n.openAppSettings(); await n.previewBlockScreen();
   assert.deepEqual([...called].sort(), javaMethods);
   assert.match(pluginJava, /notifyListeners\("statusChanged"/, "the event the wrapper listens for is the one Java sends");
   assert.match(pluginJava, /@CapacitorPlugin\(name = "FocusMode"\)/, "registered under the name the wrapper registers");
@@ -271,7 +339,7 @@ test("bridge: the status Java sends and the status TypeScript reads use the same
   const block = between(pluginJava, /private JSObject status\(\)/, /\n    @PluginMethod/);
   const sent = putKeys(block).sort();
   const contract: Record<string, unknown> = {
-    available: true, permissionEnabled: true, serviceRunning: true, active: true, armed: true,
+    available: true, usageAccess: true, overlayAllowed: true, notificationsOn: true, serviceRunning: true, serviceStarting: true, active: true, armed: true,
     rules: 7, apps: 3, fingerprint: 4000000001, ownPackage: "pkg.name", sdk: 35, label: "Subject", endsAtMin: 1200,
   };
   assert.deepEqual(sent, Object.keys(contract).sort(), "Java sends exactly the fields the contract lists");
@@ -298,8 +366,62 @@ test("bridge: the app list Java sends and the one TypeScript reads use the same 
 });
 
 test("bridge: the block-screen text promised by the spec is on the screen", () => {
-  const src = read(join(javaDir, "BlockActivity.java"));
-  for (const phrase of ["Time to Focus!", "You are currently scheduled to study", "Your selected distracting application is temporarily blocked.", "Study Session Ends At:", "Stay Focused. Achieve More."]) {
-    assert.ok(src.includes(phrase), `BlockActivity shows "${phrase}"`);
+  const src = read(join(javaDir, "BlockOverlay.java"));
+  for (const phrase of ["Time to Focus!", "You are currently scheduled to study", "Your selected distracting application is temporarily blocked.", "Study Session Ends At:", "Stay Focused. Achieve More.", "Open Tech Verse Exam", "Go to Home screen"]) {
+    assert.ok(src.includes(phrase), `BlockOverlay shows "${phrase}"`);
   }
+});
+
+test("block screen: a window drawn over other apps that keeps touches and the Back key on itself — Back goes home, never into the blocked app", () => {
+  const src = javaSource("BlockOverlay.java");
+  assert.match(src, /TYPE_APPLICATION_OVERLAY/);
+  assert.ok(!/FLAG_NOT_TOUCHABLE|FLAG_NOT_FOCUSABLE|FLAG_ALT_FOCUSABLE_IM/.test(src), "a window that lets touches or keys through would block nothing");
+  assert.match(src, /KEYCODE_BACK/);
+  assert.match(src, /leave\(true\)/, "Back means 'go home'");
+  assert.match(src, /launchHome/);
+  assert.match(src, /launchOwnApp/);
+  assert.ok(!/startActivity\([^)]*getLaunchIntentForPackage\(\s*(?!context\.getPackageName)/.test(src), "it only ever launches this app");
+});
+
+test("service: a foreground service with a visible notice, run only while apps are chosen and both switches are on, and kept in step by the plugin and the boot receiver", () => {
+  const svc = javaSource("FocusMonitorService.java");
+  assert.match(svc, /startForeground\(/);
+  assert.match(svc, /FOREGROUND_SERVICE_TYPE_SPECIAL_USE/);
+  assert.match(svc, /snapshot\(\)\.armed\(\)\s*&&\s*FocusPermissions\.required\(/, "wanted = apps chosen and both switches on");
+  assert.match(svc, /START_STICKY/);
+  assert.match(javaSource("FocusBootReceiver.java"), /FocusMonitorService\.sync\(/);
+  assert.ok((javaSource("FocusModePlugin.java").match(/FocusMonitorService\.sync\(/g) ?? []).length >= 4, "the plugin starts or stops the service whenever the plan changes or the app is opened");
+  // the polling interval is short enough to feel instant and long enough to cost almost nothing; nothing is polled outside a session or with the screen off
+  const poll = Number(/POLL_MS\s*=\s*(\d+)L/.exec(svc)?.[1]);
+  assert.ok(poll >= 250 && poll <= 2000, `polling interval ${poll} ms`);
+  const body = between(svc, /private void pollOnce\(\) \{/, /\n    \/\*\*/);
+  assert.match(body, /if \(!d\.active\)/, "nothing is watched or covered outside a session");
+  assert.match(body, /isScreenOn\(\)/, "nothing is watched with the screen off");
+});
+
+// ---------------------------------------------------------------------------------------------------------------- the documentation tells the truth about the build
+// The first version of the docs described an Accessibility service that no longer exists. Documentation that disagrees with the code is worse
+// than none (a student would look for a switch that is not there), so the parts that can be checked mechanically are checked.
+const DOCS_ABOUT_FOCUS = ["README.md", "docs/STUDY-FOCUS.md", "plugins/tve-focus-mode/README.md", "plugins/tve-focus-mode/jvm-tests/README.md", "plugins/tve-focus-mode/jvm-tests/compile-check/run.mjs"];
+
+test("docs: they describe the two switches that are built, never a switch or a class that no longer exists", () => {
+  for (const f of DOCS_ABOUT_FOCUS) {
+    const text = read(join(root, f));
+    assert.ok(!/Allow in Accessibility settings|Accessibility\s*(→|->)\s*Tech Verse Focus Mode|FocusAccessibilityService|BlockActivity|typeWindowStateChanged|isAccessibilityTool|canRetrieveWindowContent/.test(text), `${f} still describes the old Accessibility service`);
+    assert.ok(!/@@\w+@@/.test(text), `${f} still has an unfilled placeholder`);
+  }
+  for (const f of ["README.md", "docs/STUDY-FOCUS.md", "plugins/tve-focus-mode/README.md"]) {
+    const text = read(join(root, f));
+    assert.ok(text.includes("Usage access") && text.includes("Display over other apps"), `${f} names the two switches the student has to turn on`);
+  }
+  const guide = read(join(root, "docs", "STUDY-FOCUS.md"));
+  assert.match(guide, /Play Protect/, "the guide explains why there is no Accessibility service");
+  assert.match(guide, /Allow restricted settings/, "the guide explains the Android 13+ extra step");
+});
+
+test("docs: the plugin README lists every Java class and every permission that the plugin really has", () => {
+  const readme = read(join(plugin, "README.md"));
+  for (const f of javaFiles) assert.ok(readme.includes(f.replace(/\.java$/, "")), `${f} is described in plugins/tve-focus-mode/README.md`);
+  for (const p of EXPECTED_PERMISSIONS) assert.ok(readme.includes(p.replace("android.permission.", "")), `${p} is explained in plugins/tve-focus-mode/README.md`);
+  for (const p of PLAY_PROTECT_FLAGGED) assert.ok(readme.includes(p), `the README says ${p} is deliberately not used`);
 });

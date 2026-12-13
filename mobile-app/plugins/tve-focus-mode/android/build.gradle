@@ -2,10 +2,6 @@
 // It is linked into the app by `npx cap sync` (capacitor.settings.gradle + app/capacitor.build.gradle), exactly like @capacitor/haptics,
 // so nothing in the generated android/ folder has to be edited by hand and it survives regenerating that folder.
 
-ext {
-    androidxAppCompatVersion = project.hasProperty('androidxAppCompatVersion') ? rootProject.ext.androidxAppCompatVersion : '1.7.0'
-}
-
 buildscript {
     repositories {
         google()
@@ -49,5 +45,4 @@ repositories {
 
 dependencies {
     implementation project(':capacitor-android')
-    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
 }

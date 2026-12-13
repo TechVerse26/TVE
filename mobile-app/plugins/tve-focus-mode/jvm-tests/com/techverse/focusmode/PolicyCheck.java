@@ -24,10 +24,10 @@ import java.util.Set;
 import java.util.TimeZone;
 
 /**
- * Tests of the native Focus Mode rules that need no Android: Civil, FocusPolicy, MiniJson and SnapshotCodec, on a normal JVM.
+ * Tests of the native Focus Mode rules that need no Android: Civil, FocusPolicy, MiniJson, SnapshotCodec and ForegroundTracker, on a normal JVM.
  *
  * Run by tests/native-policy.test.ts (javac + java), or by hand:
- *   javac -d /tmp/out plugins/tve-focus-mode/android/src/main/java/com/techverse/focusmode/{Civil,FocusPolicy,MiniJson,SnapshotCodec}.java \
+ *   javac -d /tmp/out plugins/tve-focus-mode/android/src/main/java/com/techverse/focusmode/{Civil,FocusPolicy,ForegroundTracker,MiniJson,SnapshotCodec}.java \
  *         plugins/tve-focus-mode/jvm-tests/com/techverse/focusmode/PolicyCheck.java
  *   java -cp /tmp/out com.techverse.focusmode.PolicyCheck tests/fixtures [cross-cases.json]
  * (the optional second file is the TypeScript ↔ Java comparison written by tests/native-policy.test.ts; without it that one test is left out)
@@ -127,6 +127,7 @@ public final class PolicyCheck {
         testCodec();
         testCivil();
         testPolicyBasics();
+        testTracker();
 
         test("shared vectors: every hand-worked case gives the same answer as the TypeScript rule", new Body() {
             @Override
@@ -584,6 +585,129 @@ public final class PolicyCheck {
         Set<String> out = new HashSet<String>();
         for (Sim r : rules) if (r.runningAt(day, sec)) out.add(r.id);
         return out;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------- ForegroundTracker
+    /** Which app is in front, from "an activity came to the front" records that may repeat, overlap or arrive late. */
+    static void testTracker() {
+        test("tracker: the app that came to the front last is in front; the same app again is no change", new Body() {
+            @Override
+            public void run() {
+                ForegroundTracker t = new ForegroundTracker();
+                eq(null, t.current(), "nothing is known at first");
+                ok(t.onResumed("com.a", 100, false), "first app: a change");
+                eq("com.a", t.current(), "a is in front");
+                ok(!t.onResumed("com.a", 150, false), "the same app again: no change");
+                ok(t.onResumed("com.b", 200, false), "another app: a change");
+                eq("com.b", t.current(), "b is in front");
+                ok(t.onResumed("com.a", 300, false), "back to the first app: a change");
+                eq("com.a", t.current(), "a is in front again");
+            }
+        });
+
+        test("tracker: windows that float above apps (notification shade, keyboard, system dialog) never become the app in front", new Body() {
+            @Override
+            public void run() {
+                ForegroundTracker t = new ForegroundTracker();
+                t.onResumed("com.a", 100, false);
+                ok(!t.onResumed("com.android.systemui", 200, true), "the shade is not a change");
+                ok(!t.onResumed("com.keyboard", 250, true), "a keyboard is not a change");
+                eq("com.a", t.current(), "the app behind them is still in front");
+                ok(t.onResumed("com.b", 300, false), "a real app after them is a change");
+            }
+        });
+
+        test("tracker: a missing or empty package name is ignored", new Body() {
+            @Override
+            public void run() {
+                ForegroundTracker t = new ForegroundTracker();
+                ok(!t.onResumed(null, 100, false), "null");
+                ok(!t.onResumed("", 100, false), "empty");
+                eq(null, t.current(), "still nothing known");
+                t.onResumed("com.a", 200, false);
+                ok(!t.onResumed(null, 300, false), "null after a real app");
+                eq("com.a", t.current(), "the real app stays");
+            }
+        });
+
+        test("tracker: a record seen twice (overlapping windows) or arriving late changes nothing", new Body() {
+            @Override
+            public void run() {
+                ForegroundTracker t = new ForegroundTracker();
+                t.onResumed("com.a", 100, false);
+                t.onResumed("com.b", 200, false);
+                t.onResumed("com.a", 300, false);
+                // the next question starts a little earlier and returns b@200 and a@300 again
+                ok(!t.onResumed("com.b", 200, false), "an older record read again must not put b back in front");
+                ok(!t.onResumed("com.a", 300, false), "the newest record read again: no change");
+                eq("com.a", t.current(), "a is still in front");
+                // a stale record that was written late
+                ok(!t.onResumed("com.c", 250, false), "a record older than the answer is ignored");
+                eq("com.a", t.current(), "a is still in front");
+            }
+        });
+
+        test("tracker: records at the same millisecond — the later one wins", new Body() {
+            @Override
+            public void run() {
+                ForegroundTracker t = new ForegroundTracker();
+                t.onResumed("com.a", 100, false);
+                ok(t.onResumed("com.b", 100, false), "b came to the front in the same millisecond, after a");
+                eq("com.b", t.current(), "b is in front");
+            }
+        });
+
+        test("tracker: reset forgets everything, including the time of the last record", new Body() {
+            @Override
+            public void run() {
+                ForegroundTracker t = new ForegroundTracker();
+                t.onResumed("com.a", 5000, false);
+                t.reset();
+                eq(null, t.current(), "nothing known after a reset");
+                ok(t.onResumed("com.b", 10, false), "after a reset even an old time counts (the phone's clock was set back)");
+                eq("com.b", t.current(), "b is in front");
+            }
+        });
+
+        test("tracker: random records, delivered in order with overlaps or in any order, always end on the newest real app", new Body() {
+            @Override
+            public void run() {
+                Random r = new Random(20261212);
+                for (int round = 0; round < 2000; round++) {
+                    int n = 1 + r.nextInt(14);
+                    String[] pkg = new String[n];
+                    boolean[] floating = new boolean[n];
+                    long[] time = new long[n];
+                    long at = 1000;
+                    for (int i = 0; i < n; i++) {
+                        at += 1 + r.nextInt(500);
+                        time[i] = at;
+                        pkg[i] = "com.p" + r.nextInt(4);
+                        floating[i] = r.nextInt(5) == 0;
+                    }
+                    String expected = null;
+                    for (int i = n - 1; i >= 0 && expected == null; i--) if (!floating[i]) expected = pkg[i];
+
+                    // like the service: windows that each start a little before the previous one ended
+                    ForegroundTracker overlapped = new ForegroundTracker();
+                    int from = 0;
+                    while (from < n) {
+                        int upTo = Math.min(n, from + 1 + r.nextInt(3));
+                        for (int i = Math.max(0, from - r.nextInt(4)); i < upTo; i++) overlapped.onResumed(pkg[i], time[i], floating[i]);
+                        from = upTo;
+                    }
+                    eq(expected, overlapped.current(), "round " + round + " (overlapping windows)");
+
+                    // records handed over in any order (distinct times): only the newest real app counts
+                    List<Integer> order = new ArrayList<Integer>();
+                    for (int i = 0; i < n; i++) order.add(i);
+                    Collections.shuffle(order, r);
+                    ForegroundTracker shuffled = new ForegroundTracker();
+                    for (int i : order) shuffled.onResumed(pkg[i], time[i], floating[i]);
+                    eq(expected, shuffled.current(), "round " + round + " (any order)");
+                }
+            }
+        });
     }
 
     static void testAgainstSimulation() {

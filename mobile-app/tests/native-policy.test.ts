@@ -4,7 +4,8 @@
 //      the blocker, and the Java rule must answer every question the way evaluateSnapshot() does (see PolicyCheck.testAgainstTypeScript).
 //   3. What both languages must share is compared as text: the list of apps that can never be blocked.
 //
-// What this does NOT prove: that Android starts the service, shows the block screen, or reports the permission correctly. That needs a phone.
+// What this does NOT prove: that Android starts the service, shows the block screen, reports the permissions correctly, or lists the apps that
+// come to the front the way the tracker expects. That needs a phone.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -169,7 +170,7 @@ test("native rules in plain Java: rules, plan reader, clock arithmetic — and t
       const cross = join(dir, "cross-cases.json");
       writeFileSync(cross, JSON.stringify({ cases: CASES.map(({ weekly: _w, marks: _m, ...c }) => c) }));
 
-      const sources = ["Civil", "FocusPolicy", "MiniJson", "SnapshotCodec"].map((n) => join(javaMain, `${n}.java`));
+      const sources = ["Civil", "FocusPolicy", "ForegroundTracker", "MiniJson", "SnapshotCodec"].map((n) => join(javaMain, `${n}.java`));
       const compile = spawnSync("javac", ["-encoding", "UTF-8", "-Xlint:all", "-d", classes, ...sources, policyCheck], { encoding: "utf8" });
       const compileLog = noise(compile.stderr);
       assert.equal(compile.status, 0, `javac failed:\n${compileLog}`);
@@ -181,7 +182,7 @@ test("native rules in plain Java: rules, plan reader, clock arithmetic — and t
       assert.ok(summary, `PolicyCheck printed no summary:\n${log}\n${noise(run.stderr)}`);
       assert.equal(Number(summary![2]), 0, `native rule tests failed:\n${log}`);
       assert.equal(run.status, 0, `PolicyCheck exited with ${run.status}:\n${log}\n${noise(run.stderr)}`);
-      assert.ok(Number(summary![1]) >= 21, `expected at least 21 native checks, saw ${summary![1]}`);
+      assert.ok(Number(summary![1]) >= 28, `expected at least 28 native checks, saw ${summary![1]}`);
       assert.match(log, /^ok\s+differential:/m, "the TypeScript ↔ Java comparison ran");
     } finally {
       rmSync(dir, { recursive: true, force: true });

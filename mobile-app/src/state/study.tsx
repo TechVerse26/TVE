@@ -183,7 +183,7 @@ export function StudyProvider({ children }: { children: ReactNode }) {
   const minute = `${now.ymd}:${Math.floor(now.sec / 60)}`;
   // On start, whenever the plan changes, and every minute (a session may have started or ended).
   useEffect(() => { if (ready) void refreshNative(); }, [ready, planText, canHand, minute, refreshNative]);
-  // Back in the app (for example from Android's Accessibility settings): ask again at once.
+  // Back in the app (for example from Android's "Usage access" settings): ask again at once.
   useEffect(() => { onResume.current = ready ? () => { void refreshNative(); } : () => {}; return () => { onResume.current = () => {}; }; }, [ready, refreshNative]);
   // The blocker tells us when Focus starts or stops.
   useEffect(() => { if (!ready) return; return focusNative.onStatusChanged(() => { void refreshNative(); }); }, [ready, refreshNative]);

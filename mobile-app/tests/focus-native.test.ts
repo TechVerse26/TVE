@@ -35,17 +35,27 @@ test("the plan text keeps a fixed key order, so the same plan is always the same
 });
 
 // ---------------------------------------------------------------------------------------------------------------- reading the plugin's answers
-const rawStatus = (over: Partial<RawStatus> = {}): RawStatus => ({ permissionEnabled: true, serviceRunning: true, active: false, armed: true, rules: 2, apps: 1, fingerprint: 123, ownPackage: "com.techverse.exam", sdk: 34, ...over });
+const rawStatus = (over: Partial<RawStatus> = {}): RawStatus => ({
+  usageAccess: true, overlayAllowed: true, notificationsOn: true, serviceRunning: true, serviceStarting: false, active: false,
+  armed: true, rules: 2, apps: 1, fingerprint: 123, ownPackage: "com.techverse.exam", sdk: 34, ...over,
+});
+/** What the plugin sends, as the plain object Capacitor hands over. */
+const wire = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  available: true, usageAccess: true, overlayAllowed: true, notificationsOn: true, serviceRunning: true, serviceStarting: false, active: false,
+  armed: true, rules: 1, apps: 1, fingerprint: 5, ownPackage: "x.y", sdk: 34, ...over,
+});
 
 test("parseStatus: reads what the plugin says, defaults to 'no' for anything missing, and rejects what is not an answer", () => {
-  assert.deepEqual(parseStatus({ available: true, permissionEnabled: true, serviceRunning: true, active: true, armed: true, rules: 3, apps: 2, fingerprint: 4000000000, ownPackage: "x.y", sdk: 35, label: "Maths", endsAtMin: 1230 }),
-    { permissionEnabled: true, serviceRunning: true, active: true, armed: true, rules: 3, apps: 2, fingerprint: 4000000000, ownPackage: "x.y", sdk: 35, label: "Maths", endsAtMin: 1230 });
+  assert.deepEqual(parseStatus(wire({ active: true, rules: 3, apps: 2, fingerprint: 4000000000, sdk: 35, label: "Maths", endsAtMin: 1230 })),
+    { usageAccess: true, overlayAllowed: true, notificationsOn: true, serviceRunning: true, serviceStarting: false, active: true, armed: true, rules: 3, apps: 2, fingerprint: 4000000000, ownPackage: "x.y", sdk: 35, label: "Maths", endsAtMin: 1230 });
   const empty = parseStatus({})!;
-  assert.deepEqual([empty.permissionEnabled, empty.serviceRunning, empty.active, empty.armed], [false, false, false, false]);
+  assert.deepEqual([empty.usageAccess, empty.overlayAllowed, empty.notificationsOn, empty.serviceRunning, empty.serviceStarting, empty.active, empty.armed], [false, false, false, false, false, false, false]);
   assert.equal(empty.fingerprint, -1);
   // only a real `true` counts — "true", 1 and friends are not an answer
-  const odd = parseStatus({ permissionEnabled: "true", serviceRunning: 1, active: {}, armed: [] })!;
-  assert.deepEqual([odd.permissionEnabled, odd.serviceRunning, odd.active, odd.armed], [false, false, false, false]);
+  const odd = parseStatus({ usageAccess: "true", overlayAllowed: 1, notificationsOn: "yes", serviceRunning: 1, serviceStarting: "true", active: {}, armed: [] })!;
+  assert.deepEqual([odd.usageAccess, odd.overlayAllowed, odd.notificationsOn, odd.serviceRunning, odd.serviceStarting, odd.active, odd.armed], [false, false, false, false, false, false, false]);
+  // the old Accessibility-era key is not an answer to anything any more
+  assert.equal(parseStatus({ permissionEnabled: true, serviceRunning: true })!.usageAccess, false);
   const nan = parseStatus({ rules: NaN, apps: Infinity, endsAtMin: NaN, fingerprint: "7" })!;
   assert.deepEqual([nan.rules, nan.apps, nan.endsAtMin, nan.fingerprint], [0, 0, undefined, -1]);
   for (const bad of [null, undefined, 5, "x", true, [], [1]]) assert.equal(parseStatus(bad), null, String(bad));
@@ -62,10 +72,11 @@ test("toNativeStatus: 'synced' only when the blocker holds exactly the plan text
 test("toNativeStatus: carries the plugin's own flags — it never turns a 'no' into a 'yes'", () => {
   const text = "{}";
   const fp = fnv1a(text);
-  const n = toNativeStatus(rawStatus({ fingerprint: fp, permissionEnabled: false, serviceRunning: false, active: false }), text);
-  assert.deepEqual(n, { available: true, permissionEnabled: false, serviceRunning: false, active: false, synced: true });
-  assert.deepEqual(toNativeStatus(rawStatus({ fingerprint: fp, permissionEnabled: true, serviceRunning: false, active: true }), text), { available: true, permissionEnabled: true, serviceRunning: false, active: true, synced: true }, "reported as given, even when odd");
-  assert.deepEqual(NOT_AVAILABLE, { available: false, permissionEnabled: false, serviceRunning: false, active: false, synced: false });
+  const off = toNativeStatus(rawStatus({ fingerprint: fp, usageAccess: false, overlayAllowed: false, notificationsOn: false, serviceRunning: false, serviceStarting: false, active: false }), text);
+  assert.deepEqual(off, { available: true, usageAccess: false, overlayAllowed: false, notificationsOn: false, serviceRunning: false, starting: false, active: false, synced: true });
+  assert.deepEqual(toNativeStatus(rawStatus({ fingerprint: fp, usageAccess: true, overlayAllowed: false, serviceRunning: false, serviceStarting: true, active: true }), text),
+    { available: true, usageAccess: true, overlayAllowed: false, notificationsOn: true, serviceRunning: false, starting: true, active: true, synced: true }, "reported as given, even when odd");
+  assert.deepEqual(NOT_AVAILABLE, { available: false, usageAccess: false, overlayAllowed: false, notificationsOn: false, serviceRunning: false, starting: false, active: false, synced: false });
 });
 
 // ---------------------------------------------------------------------------------------------------------------- the app list and icons
@@ -104,12 +115,14 @@ function fake(over: Partial<Record<keyof FocusPlugin, Impl>> = {}) {
   const listeners: ((v: unknown) => void)[] = [];
   const removed: number[] = [];
   const base: Record<string, Impl> = {
-    getStatus: async () => ({ permissionEnabled: true, serviceRunning: true, active: false, armed: true, rules: 1, apps: 1, fingerprint: 5, ownPackage: "x.y", sdk: 34 }),
-    setSnapshot: async () => ({ permissionEnabled: true, serviceRunning: true, active: false, armed: true, rules: 1, apps: 1, fingerprint: 6, ownPackage: "x.y", sdk: 34 }),
-    clearSnapshot: async () => ({ permissionEnabled: false, serviceRunning: false, active: false, armed: false, rules: 0, apps: 0, fingerprint: 2166136261, ownPackage: "x.y", sdk: 34 }),
+    getStatus: async () => wire(),
+    setSnapshot: async () => wire({ fingerprint: 6 }),
+    clearSnapshot: async () => wire({ usageAccess: false, overlayAllowed: false, serviceRunning: false, armed: false, rules: 0, apps: 0, fingerprint: 2166136261 }),
     listApps: async () => ({ apps: [{ packageName: "com.a.b", label: "A", category: "social", system: false, blockable: true }], ownPackage: "x.y", protectedExtra: [] }),
     getIcons: async (o) => ({ icons: Object.fromEntries((o as { packages: string[] }).packages.map((p) => [p, "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"])) }),
-    openAccessibilitySettings: async () => ({ opened: true }),
+    openUsageAccessSettings: async () => ({ opened: true }),
+    openOverlaySettings: async () => ({ opened: true }),
+    openNotificationSettings: async () => ({ opened: true }),
     openAppSettings: async () => ({ opened: true }),
     previewBlockScreen: async () => ({ opened: true }),
   };
@@ -135,7 +148,9 @@ test("without the plugin (a browser) nothing is called and every answer says 'no
   assert.equal(await n.clearPlan(), null);
   assert.deepEqual(await n.listApps(), { ok: false, reason: "unavailable" });
   assert.deepEqual(await n.icons(["a.b"]), {});
-  assert.equal(await n.openAccessibilitySettings(), false);
+  assert.equal(await n.openUsageAccessSettings(), false);
+  assert.equal(await n.openOverlaySettings(), false);
+  assert.equal(await n.openNotificationSettings(), false);
   assert.equal(await n.openAppSettings(), false);
   assert.equal(await n.previewBlockScreen(), false);
   n.onStatusChanged(() => assert.fail("no events without a plugin"))();
@@ -197,9 +212,21 @@ test("icons: asked for in chunks the plugin accepts, only valid package names, d
 
 test("open…: true only when the plugin says it opened the screen", async () => {
   const yes = createFocusNative({ plugin: () => fake().plugin, available: () => true });
-  assert.deepEqual([await yes.openAccessibilitySettings(), await yes.openAppSettings(), await yes.previewBlockScreen()], [true, true, true]);
-  const no = createFocusNative({ plugin: () => fake({ openAccessibilitySettings: async () => ({ opened: false }), openAppSettings: async () => ({}), previewBlockScreen: async () => { throw new Error("no activity"); } }).plugin, available: () => true });
-  assert.deepEqual([await no.openAccessibilitySettings(), await no.openAppSettings(), await no.previewBlockScreen()], [false, false, false]);
+  assert.deepEqual([await yes.openUsageAccessSettings(), await yes.openOverlaySettings(), await yes.openNotificationSettings(), await yes.openAppSettings(), await yes.previewBlockScreen()], [true, true, true, true, true]);
+  const no = createFocusNative({
+    plugin: () => fake({
+      openUsageAccessSettings: async () => ({ opened: false }), openOverlaySettings: async () => ({}), openNotificationSettings: async () => ({ opened: "yes" }),
+      openAppSettings: async () => null, previewBlockScreen: async () => { throw new Error("no overlay permission"); },
+    }).plugin,
+    available: () => true,
+  });
+  assert.deepEqual([await no.openUsageAccessSettings(), await no.openOverlaySettings(), await no.openNotificationSettings(), await no.openAppSettings(), await no.previewBlockScreen()], [false, false, false, false, false]);
+
+  // each button asks the plugin for its own page — not a neighbour's
+  const f = fake();
+  const n = createFocusNative({ plugin: () => f.plugin, available: () => true });
+  await n.openUsageAccessSettings(); await n.openOverlaySettings(); await n.openNotificationSettings(); await n.openAppSettings(); await n.previewBlockScreen();
+  assert.deepEqual(f.calls.map((c) => c.name), ["openUsageAccessSettings", "openOverlaySettings", "openNotificationSettings", "openAppSettings", "previewBlockScreen"]);
 });
 
 test("onStatusChanged: events are parsed, junk is ignored, and unsubscribing stops them (even before the listener finished registering)", async () => {
@@ -209,7 +236,7 @@ test("onStatusChanged: events are parsed, junk is ignored, and unsubscribing sto
   const stop = n.onStatusChanged((s) => seen.push(s));
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(f.listeners.length, 1);
-  f.listeners[0]({ permissionEnabled: true, serviceRunning: true, active: true, armed: true, rules: 1, apps: 1, fingerprint: 9, ownPackage: "x.y", sdk: 34, label: "Maths", endsAtMin: 600 });
+  f.listeners[0](wire({ active: true, fingerprint: 9, label: "Maths", endsAtMin: 600 }));
   f.listeners[0]("junk");
   assert.equal(seen.length, 1);
   assert.equal(seen[0].active, true);

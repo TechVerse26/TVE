@@ -3,7 +3,7 @@
 Stand-ins (see build.mjs): the native FocusMode plugin is a scripted fake (window.__FOCUS__, its state is kept across reloads the way Android keeps
 the blocker's plan), the clock is Playwright's fake clock (a Wednesday evening in Dhaka, moved forward by the tests), and Firebase is the website's
 in-memory double. This proves the app's screens, its rules and its hand-over of the plan to the blocker.
-It does NOT prove the Android AccessibilityService: whether another app really gets blocked can only be shown on a phone or an emulator
+It does NOT prove the Android blocker (usage access + a window over other apps): whether another app really gets blocked can only be shown on a phone or an emulator
 (see docs/STUDY-FOCUS.md for the on-device checklist).
 
 E2E_PART=<name> runs one part only: home, create, views, change, focus, timeline, active, safety, layout."""
@@ -405,27 +405,38 @@ def run(browser, h):
         shot(page, "study-13-focus-denied")
         pills = page.locator(".fm-pill").all_inner_texts()
         check("Focus 4 · Done returns to the card, which lists the chosen apps", "Facebook" in " ".join(pills) and "Instagram" in " ".join(pills) and "2 selected" in card.inner_text(), f"{pills} {card.inner_text()[:200]}")
-        check("Focus 5 · permission missing: the card says blocking is NOT active (never 'on' just because a switch is on) and offers to allow it", level(page) == "needs-permission" and page.locator("[data-permission='denied']").count() == 1 and page.locator("[data-allow]").count() == 1, level(page))
+        check("Focus 5 · permission missing: the card says blocking is NOT active (never 'on' just because a switch is on) and offers to allow it", level(page) == "needs-permission" and page.locator("[data-permission='denied']").count() == 1 and page.locator("[data-allow]").count() == 2 and "Not allowed" in card.inner_text(), level(page))
+        rows = page.locator("[data-perm]").evaluate_all("els => els.map(e => [e.dataset.perm, e.dataset.granted])")
+        check("Focus 5b · one row per switch — Usage access and Display over other apps are off, the optional Notifications row is on and offers nothing", rows == [["usage", "false"], ["overlay", "false"], ["notifications", "true"]] and page.locator("[data-allow='usage']").count() == 1 and page.locator("[data-allow='overlay']").count() == 1 and page.locator("[data-allow='notifications']").count() == 0 and "optional" in card.inner_text(), str(rows))
         check("Focus 6 · Android 13+: the 'Restricted setting' hint for apps installed outside Google Play is shown", "restricted" in card.inner_text().lower(), card.inner_text()[-400:])
         pl = plan(page)
         check("Focus 7 · the plan handed to the blocker is armed, with the chosen packages and (no sessions yet) no rules", bool(pl) and pl["enabled"] is True and sorted(pl["blocked"]) == sorted([FB, IG]) and pl["rules"] == [], str(pl))
         # ---- the disclosure comes before Android's settings
-        page.locator("[data-allow]").click(); dd = dialog(page); dd.wait_for()
-        check("Permission 1 · tapping Allow first shows the prominent disclosure; nothing has been opened yet", "only for detecting which of the apps you selected is in the foreground and for enforcing Focus Mode" in dd.inner_text() and native(page, "opened") == [], str(native(page, "opened")))
+        page.locator("[data-allow='usage']").click(); dd = dialog(page); dd.wait_for()
+        check("Permission 1 · tapping 'Turn on' first shows the prominent disclosure (naming both permissions); nothing has been opened yet", "only for detecting which of the apps you selected is in the foreground and for enforcing Focus Mode" in dd.inner_text() and "Usage access" in dd.inner_text() and "Display over other apps" in dd.inner_text() and native(page, "opened") == [], str(native(page, "opened")))
         shot(page, "study-14-disclosure")
         dd.get_by_role("button", name="Not now").click(); settle(page, 150)
         check("Permission 2 · 'Not now' closes it and opens nothing", dialog(page).count() == 0 and native(page, "opened") == [])
-        page.locator("[data-allow]").click(); dialog(page).locator("[data-agree]").click(); settle(page, 250)
-        check("Permission 3 · only the explicit 'Agree' button opens Android's Accessibility settings", native(page, "opened") == ["accessibility"] and dialog(page).count() == 0, str(native(page, "opened")))
-        # ---- the person switches the service on in Android, then comes back
-        set_native(page, permission=True, running=True); resume(page)
-        check("Permission 4 · back from Android settings the card re-checks by itself and shows 'Allowed' — still not 'active' (no session is running)", page.locator("[data-permission='granted']").count() == 1 and level(page) in ("idle", "ready"), level(page))
+        page.locator("[data-allow='usage']").click(); dialog(page).locator("[data-agree]").click(); settle(page, 250)
+        check("Permission 3 · only the explicit 'Agree' button opens Android's Usage access page — the one the person asked for", native(page, "opened") == ["usage"] and dialog(page).count() == 0, str(native(page, "opened")))
+        page.locator("[data-allow='overlay']").click(); settle(page, 250)
+        check("Permission 3b · the disclosure is not repeated for the second switch: its Android page opens straight away", native(page, "opened") == ["usage", "overlay"] and dialog(page).count() == 0, str(native(page, "opened")))
+        # ---- the person switches the first one on in Android, comes back, then the second
+        set_native(page, usage=True); resume(page)
+        rows = page.locator("[data-perm]").evaluate_all("els => els.map(e => [e.dataset.perm, e.dataset.granted])")
+        check("Permission 4a · back from Android settings with only Usage access on: '1 of 2 allowed', that row shows 'On', and blocking is still not active", rows[0] == ["usage", "true"] and rows[1] == ["overlay", "false"] and page.locator("[data-permission='denied']").count() == 1 and "1 of 2 allowed" in card.inner_text() and level(page) == "needs-permission" and page.locator("[data-allow='usage']").count() == 0 and page.locator("[data-allow='overlay']").count() == 1, f"{rows} {level(page)}")
+        check("Permission 4b · …and the card names only the switch that is still missing", "Turn on “Display over other apps” for" in card.inner_text() and "Turn on “Usage access”" not in card.inner_text(), card.inner_text()[:600])
+        set_native(page, overlay=True, running=True); resume(page)
+        check("Permission 4 · with both switches on and the blocker running the card shows 'Allowed' — still not 'active' (no session is running)", page.locator("[data-permission='granted']").count() == 1 and level(page) in ("idle", "ready") and page.locator("[data-allow]").count() == 0, level(page))
         auto_switch(page).click(); settle(page, 300)
         check("Auto 1 · turning Automatic Study Schedule Integration off says automatic blocking is off, and the blocker gets an empty plan", level(page) == "auto-off" and plan(page)["enabled"] is False and plan(page)["blocked"] == [], f"{level(page)} {plan(page)}")
         auto_switch(page).click(); settle(page, 300)
         check("Auto 2 · turning it on again re-arms the blocker with the same apps", level(page) in ("idle", "ready") and plan(page)["enabled"] is True and len(plan(page)["blocked"]) == 2, level(page))
         page.locator("[data-preview]").click(); settle(page, 150)
         check("Preview · 'Preview the Focus screen' asks the phone to show the blocking screen", "preview" in native(page, "opened"))
+        set_native(page, overlay=False); resume(page); page.locator("[data-preview]").click(); settle(page, 250)
+        check("Preview 2 · without 'Display over other apps' the preview cannot be shown, and the card says what to turn on first", any("Turn on “Display over other apps” first" in t for t in toasts(page)), str(toasts(page)))
+        set_native(page, overlay=True); resume(page)
         master(page).click(); settle(page, 300)
         check("Focus 8 · switching Focus Mode off releases everything: the blocker gets an empty plan and the chosen apps stay remembered", plan(page)["enabled"] is False and plan(page)["blocked"] == [] and len(prefs_of(page)["apps"]) == 2 and level(page) == "off" and "Focus Mode is off. Nothing will be blocked." in toasts(page), f"{level(page)} {toasts(page)}")
         check("Focus 9 · no runtime errors", not clean(errs), "; ".join(errs)[:300]); ctx.close()
@@ -437,12 +448,30 @@ def run(browser, h):
         pl = plan(page)
         check("Focus 10 · Focus on but no app chosen: the card says to choose apps (a clear setup message), and nothing is armed", level(page) == "needs-apps" and "Choose the apps to block" in page.locator("[data-focus-card]").inner_text() and (pl is None or pl["enabled"] is False), f"{level(page)} {pl}")
         ctx.close()
-        # ---- permission on but the service not running
+        # ---- both switches on but the service not running
         ctx, page, errs = open_app("u1", native=True, focus={"permission": True, "running": False})
         goto(page, "/settings", "[data-focus-card]"); master(page).click(); dialog(page).wait_for(); page.wait_for_selector(".fa-row"); pick_apps(page, [FB])
-        check("Permission 5 · switched on in Android but the service is not running: the card says so and never claims it works", level(page) == "not-running" and page.locator("[data-permission='stalled']").count() == 1 and "On, but not running" in page.locator("[data-focus-card]").inner_text(), level(page))
-        page.locator("[data-allow]").click(); settle(page, 200)
-        check("Permission 6 · …and offers to open Accessibility settings straight away (the person agreed to the disclosure before)", native(page, "opened") == ["accessibility"] and dialog(page).count() == 0, str(native(page, "opened")))
+        check("Permission 5 · both switches on in Android but the service is not running: the card says so and never claims it works", level(page) == "not-running" and page.locator("[data-permission='stalled']").count() == 1 and "On, but not running" in page.locator("[data-focus-card]").inner_text(), level(page))
+        check("Permission 6 · …and offers no Android page to open (nothing is missing) but a 'Check again'", page.locator("[data-allow]").count() == 0 and page.locator("[data-recheck]").count() == 1, str(page.locator("[data-allow]").count()))
+        n_before = native(page, "calls").count("getStatus")
+        page.locator("[data-recheck]").click(); settle(page, 400)
+        check("Permission 6b · 'Check again' asks the blocker again — and is still honest while it is not running", native(page, "calls").count("getStatus") > n_before and level(page) == "not-running", f"{level(page)} {native(page, 'calls')}")
+        set_native(page, running=False, starting=True); resume(page)
+        check("Permission 7 · a start that was just requested reads 'Starting the app blocker…' (not a scary failure, and never a success)", level(page) == "starting" and "Starting the app blocker" in page.locator("[data-focus-card]").inner_text() and page.locator("[data-permission='checking']").count() == 1, level(page))
+        set_native(page, running=True, starting=False); native_changed(page); resume(page)
+        check("Permission 8 · once the blocker is up the card shows 'Allowed' and 'ready'", page.locator("[data-permission='granted']").count() == 1 and level(page) in ("idle", "ready"), level(page))
+        ctx.close()
+        # ---- the optional notification switch
+        ctx, page, errs = open_app("u1", native=True, focus={"permission": True, "running": True, "notifications": False})
+        goto(page, "/settings", "[data-focus-card]"); master(page).click(); dialog(page).wait_for(); page.wait_for_selector(".fa-row"); pick_apps(page, [FB])
+        check("Permission 9 · Notifications off is only a suggestion: blocking is still 'ready', and its row offers 'Turn on' without any disclosure", level(page) in ("idle", "ready") and page.locator("[data-permission='granted']").count() == 1 and page.locator("[data-allow]").count() == 1 and page.locator("[data-allow='notifications']").count() == 1, level(page))
+        page.locator("[data-allow='notifications']").click(); settle(page, 250)
+        check("Permission 10 · …it opens the app's notification settings straight away", native(page, "opened") == ["notifications"] and dialog(page).count() == 0, str(native(page, "opened")))
+        ctx.close()
+        # ---- one switch on its own is not enough
+        ctx, page, errs = open_app("u1", native=True, focus={"usage": True, "overlay": False, "running": False})
+        goto(page, "/settings", "[data-focus-card]"); master(page).click(); dialog(page).wait_for(); page.wait_for_selector(".fa-row"); pick_apps(page, [FB])
+        check("Permission 11 · only Usage access is on: blocking is not active and the card asks for the other switch only", level(page) == "needs-permission" and "Turn on “Display over other apps” for" in page.locator("[data-focus-card]").inner_text() and page.locator("[data-allow='overlay']").count() == 1 and page.locator("[data-allow='usage']").count() == 0, level(page))
         ctx.close()
         # ---- the blocker does not answer
         saved = json.dumps({"v": 1, "enabled": True, "auto": True, "apps": [{"p": FB, "l": "Facebook"}]})
@@ -532,10 +561,12 @@ def run(browser, h):
         ctx, page, errs = started()
         set_native(page, permission=False, running=False); native_changed(page); resume(page)
         nav(page, "/settings", "[data-focus-card]")
-        check("Active 5 · if the Accessibility permission is switched off during a session, nothing is blocked and the app says blocking is not active (never 'Focus is active')",
+        check("Active 5 · if the two switches are turned off during a session, nothing is blocked and the app says blocking is not active (never 'Focus is active')",
               not would_block(page, FB) and level(page) == "needs-permission" and "Focus is active" not in page.inner_text("body"), level(page))
-        set_native(page, permission=True, running=True); native_changed(page); resume(page)
-        check("Active 6 · switched on again → blocking resumes by itself", would_block(page, FB) and level(page) == "active", level(page))
+        set_native(page, overlay=True, usage=False, running=True); native_changed(page); resume(page)
+        check("Active 5b · with only one of the two switches back on, still nothing is blocked and the app does not say 'Focus is active'", not would_block(page, FB) and level(page) == "needs-permission" and "Focus is active" not in page.inner_text("body"), level(page))
+        set_native(page, usage=True, overlay=True, running=True); native_changed(page); resume(page)
+        check("Active 6 · both switched on again → blocking resumes by itself", would_block(page, FB) and level(page) == "active", level(page))
         set_native(page, calls=[])
         page.reload(); page.wait_for_selector("[data-focus-card]", timeout=10000); settle(page, 700)
         check("Active 7 · closing and reopening the app mid-session: the blocker still holds the plan, the app finds it up to date and does not re-send it, Focus stays active",

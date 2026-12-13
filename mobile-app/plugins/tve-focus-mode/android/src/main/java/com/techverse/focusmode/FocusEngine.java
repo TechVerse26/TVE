@@ -30,8 +30,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * The state of Focus Mode inside the phone: the plan the app handed over (kept on disk, so it survives a restart of the app, the phone, or
  * the process), the clock that decides "is a study session running?", and the timer that wakes the blocker at the next start or end.
  *
- * One instance per process. The Accessibility service, the blocking screen and the Capacitor plugin all talk to it. It never looks at what
- * other apps show — the only inputs are the plan, the clock and the name of the app that came to the front.
+ * One instance per process. The monitor service, the blocking screen and the Capacitor plugin all talk to it. It never looks at what
+ * other apps show — the only inputs are the plan and the clock (the monitor service adds the name of the app that came to the front).
  */
 final class FocusEngine {
     static final String TAG = "TveFocus";
@@ -181,6 +181,11 @@ final class FocusEngine {
 
     /** Looks at the clock now, tells the listeners if the answer changed, and sets the timer for the next look. */
     void refresh() {
+        refresh(false);
+    }
+
+    /** As {@link #refresh()}; with {@code force} the listeners are told even when the answer is the same as the last time. */
+    private void refresh(boolean force) {
         FocusPolicy.Decision d;
         boolean changed;
         synchronized (lock) {
@@ -192,18 +197,18 @@ final class FocusEngine {
             main.removeCallbacks(tick);
             if (started) main.postDelayed(tick, FocusPolicy.wakeDelayMillis(d.nextChangeSec, nowMs % 1000L));
         }
-        if (changed) announce(d);
+        if (changed || force) announce(d);
     }
 
-    /** The Accessibility service is connected: from now on the timer runs. */
+    /** The monitor service is up: from now on the timer runs, and everyone listening is told the current answer (the app learns the service is up). */
     void start() {
         synchronized (lock) {
             started = true;
         }
-        refresh();
+        refresh(true);
     }
 
-    /** The Accessibility service went away (switched off, or the app was stopped): no timer, and any open blocking screen is told to close. */
+    /** The monitor service went away (a switch was turned off, or the app was stopped): no timer, and any open blocking screen is told to close. */
     void stop() {
         synchronized (lock) {
             started = false;

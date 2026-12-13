@@ -16,11 +16,17 @@ export const ICONS_PER_CALL = 40;
 // ---------------------------------------------------------------------------------------------------------------- what the plugin answers
 /** The plugin's status answer, checked and with defaults for anything missing. */
 export interface RawStatus {
-  /** Tech Verse Exam is switched on in Android's Accessibility settings (what Android's settings say). */
-  permissionEnabled: boolean;
-  /** Android has really started the blocker service (it is connected right now). */
+  /** "Usage access" is on for this app in Android's settings (what Android says): the blocker may learn which app is in front. */
+  usageAccess: boolean;
+  /** "Display over other apps" is on for this app: the blocker may put the Focus screen in front of a blocked app. */
+  overlayAllowed: boolean;
+  /** Notifications are on for this app. Optional: only the small "Focus Mode is on" notice depends on it. */
+  notificationsOn: boolean;
+  /** The blocker service is really up right now. */
   serviceRunning: boolean;
-  /** A study session is running AND the blocker is allowed and running — so it is blocking now. */
+  /** A start was requested a moment ago and has not finished yet (so "not running" would be premature). */
+  serviceStarting: boolean;
+  /** A study session is running AND both switches are on AND the blocker is running — so it is blocking now. */
   active: boolean;
   /** The plan it holds says: Focus on, automation on, at least one app chosen. */
   armed: boolean;
@@ -45,8 +51,11 @@ export function parseStatus(v: unknown): RawStatus | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
   return {
-    permissionEnabled: o.permissionEnabled === true,
+    usageAccess: o.usageAccess === true,
+    overlayAllowed: o.overlayAllowed === true,
+    notificationsOn: o.notificationsOn === true,
     serviceRunning: o.serviceRunning === true,
+    serviceStarting: o.serviceStarting === true,
     active: o.active === true,
     armed: o.armed === true,
     rules: finite(o.rules, 0),
@@ -79,11 +88,20 @@ export function fnv1a(text: string): number {
 
 /** What the Focus Mode card works with: the plugin's answers, plus "does the blocker hold the plan the app wants it to hold?". */
 export function toNativeStatus(raw: RawStatus, wantedPlanText: string): NativeStatus {
-  return { available: true, permissionEnabled: raw.permissionEnabled, serviceRunning: raw.serviceRunning, active: raw.active, synced: raw.fingerprint === fnv1a(wantedPlanText) };
+  return {
+    available: true,
+    usageAccess: raw.usageAccess,
+    overlayAllowed: raw.overlayAllowed,
+    notificationsOn: raw.notificationsOn,
+    serviceRunning: raw.serviceRunning,
+    starting: raw.serviceStarting,
+    active: raw.active,
+    synced: raw.fingerprint === fnv1a(wantedPlanText),
+  };
 }
 
 /** Browser, or an Android build without the plugin: there is no blocker, and the card says so. */
-export const NOT_AVAILABLE: NativeStatus = { available: false, permissionEnabled: false, serviceRunning: false, active: false, synced: false };
+export const NOT_AVAILABLE: NativeStatus = { available: false, usageAccess: false, overlayAllowed: false, notificationsOn: false, serviceRunning: false, starting: false, active: false, synced: false };
 
 // ---------------------------------------------------------------------------------------------------------------- the list of apps
 export interface AppList {
@@ -136,7 +154,9 @@ export interface FocusPlugin {
   clearSnapshot(): Promise<unknown>;
   listApps(): Promise<unknown>;
   getIcons(o: { packages: string[] }): Promise<unknown>;
-  openAccessibilitySettings(): Promise<unknown>;
+  openUsageAccessSettings(): Promise<unknown>;
+  openOverlaySettings(): Promise<unknown>;
+  openNotificationSettings(): Promise<unknown>;
   openAppSettings(): Promise<unknown>;
   previewBlockScreen(): Promise<unknown>;
   addListener(event: "statusChanged", cb: (status: unknown) => void): Promise<PluginListenerHandle>;
@@ -154,10 +174,17 @@ export interface FocusNative {
   listApps(): Promise<AppListResult>;
   /** packageName → data: URL of the app's real icon. Apps whose icon could not be read are simply missing. */
   icons(packages: readonly string[]): Promise<Record<string, string>>;
-  openAccessibilitySettings(): Promise<boolean>;
+  /** Android's "Usage access" page (this app's own switch where Android allows). */
+  openUsageAccessSettings(): Promise<boolean>;
+  /** Android's "Display over other apps" page (this app's own switch where Android allows). */
+  openOverlaySettings(): Promise<boolean>;
+  /** This app's notification settings (optional). */
+  openNotificationSettings(): Promise<boolean>;
+  /** This app's info page — where Android keeps "Allow restricted settings" for apps installed from outside a store. */
   openAppSettings(): Promise<boolean>;
+  /** Shows the "Time to Focus!" screen with sample times for a few seconds. false = it could not be shown (for example "Display over other apps" is off). */
   previewBlockScreen(): Promise<boolean>;
-  /** Called when Focus becomes active or inactive. Returns the function that stops listening. */
+  /** Called when Focus becomes active or inactive, or the blocker starts or stops. Returns the function that stops listening. */
   onStatusChanged(cb: (s: RawStatus) => void): () => void;
 }
 
@@ -205,7 +232,9 @@ export function createFocusNative(deps: FocusNativeDeps): FocusNative {
       return out;
     },
 
-    async openAccessibilitySettings() { return opened(await call((p) => p.openAccessibilitySettings())); },
+    async openUsageAccessSettings() { return opened(await call((p) => p.openUsageAccessSettings())); },
+    async openOverlaySettings() { return opened(await call((p) => p.openOverlaySettings())); },
+    async openNotificationSettings() { return opened(await call((p) => p.openNotificationSettings())); },
     async openAppSettings() { return opened(await call((p) => p.openAppSettings())); },
     async previewBlockScreen() { return opened(await call((p) => p.previewBlockScreen())); },
 
