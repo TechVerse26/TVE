@@ -57,6 +57,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Uploading files to GitHub never DELETES old ones, so a file that a newer version removed stays in the repository and can break
+      # the build. These belong to the first Focus Mode design (an Accessibility Service, which Google Play Protect refused to install).
+      # They are removed from this build's copy only; the warning reminds you to delete them from the repository too.
+      # A newer version that retires a file should add it to this list.
+      - name: Remove retired files
+        run: |
+          MAIN=plugins/tve-focus-mode/android/src/main
+          for f in \
+            "$MAIN/java/com/techverse/focusmode/FocusAccessibilityService.java" \
+            "$MAIN/java/com/techverse/focusmode/BlockActivity.java" \
+            "$MAIN/res/values/tvf_colors.xml" \
+            "$MAIN/res/values/tvf_strings.xml" \
+            "$MAIN/res/values/tvf_styles.xml" \
+            "$MAIN/res/xml/tvf_accessibility_service.xml"
+          do
+            if [ -f "$f" ]; then
+              rm "$f"
+              echo "::warning::Skipped a retired file: mobile-app/$f — please delete it from the repository."
+            fi
+          done
+          find "$MAIN" -type d -empty -delete
+
       - name: Decide the build type
         id: kind
         run: |
