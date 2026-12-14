@@ -8,7 +8,7 @@
 //
 // The footer itself lives in footer.js; its styles in css/footer.css.
 // ==========================================================================
-const SUPPORT_EMAIL = "tv.support.info@gmail.com";
+const SUPPORT_EMAIL = "support@exam.imrantech.cyou";
 
 export const FOOTER_CONFIG = {
   contact: {
